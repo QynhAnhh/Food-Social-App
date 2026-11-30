@@ -79,6 +79,7 @@ model DietaryRegime {
 model Ingredient {
   id               Int     @id @default(autoincrement())
   name             String  @unique
+  category         String? // Category: Greens, Roots, Fruits, Meat, Fish, Seafood, Eggs, Dairy, Mushrooms, Beans, Grains, Seasoning, Other
   standardUnit     String  @map("standard_unit")
   imageUrl         String? @map("image_url")
   isAllergenCommon Boolean @default(false) @map("is_allergen_common")
@@ -88,6 +89,7 @@ model Ingredient {
   fridgeItems       UserFridgeItem[]
   shoppingListItems ShoppingListItem[]
 
+  @@index([category])
   @@map("ingredients")
 }
 

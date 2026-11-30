@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { prisma } from '../../config/prisma';
 import { AuthRequest } from '../../common/middlewares/auth.middleware';
+import { normalizeCategory } from '../master-data/master-data.controller';
 
 // get /api/v1/search - tìm kiếm toàn cục (global search) cho 2 tab công thức & người dùng
 export const globalSearch = async (req: AuthRequest, res: Response) => {
@@ -10,7 +11,7 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
   const skip = (page - 1) * limit;
 
-  if (!q) {
+  if (!q && !req.query.category && !req.query.group) {
     return res.status(200).json({
       success: true,
       message: 'Vui lòng cung cấp từ khóa tìm kiếm',
@@ -18,12 +19,15 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
         keyword: '',
         recipes: { items: [], total: 0, page, totalPages: 0 },
         users: { items: [], total: 0, page, totalPages: 0 },
+        ingredients: { items: [], total: 0, page, totalPages: 0 },
       },
     });
   }
 
   let recipesResult: any = { items: [], total: 0, page, totalPages: 0 };
   let usersResult: any = { items: [], total: 0, page, totalPages: 0 };
+  let ingredientsResult: any = { items: [], total: 0, page, totalPages: 0 };
+  const rawCategory = String(req.query.category || req.query.group || '').trim();
 
   // tìm kiếm công thức (recipes)
   if (type === 'all' || type === 'recipes') {
@@ -172,6 +176,45 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
     };
   }
 
+  // tìm kiếm nguyên liệu (ingredients)
+  if (type === 'all' || type === 'ingredients') {
+    const where: any = {};
+    if (q) {
+      where.name = { contains: q, mode: 'insensitive' };
+    }
+    if (rawCategory && rawCategory.toLowerCase() !== 'all' && rawCategory.toLowerCase() !== 'tất cả') {
+      const matched = normalizeCategory(rawCategory);
+      where.category = { equals: matched, mode: 'insensitive' };
+    }
+
+    const [totalIngredients, ingredients] = await Promise.all([
+      prisma.ingredient.count({ where }),
+      prisma.ingredient.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    const safeIngredients = Array.isArray(ingredients) ? ingredients : [];
+    const safeTotal = typeof totalIngredients === 'number' ? totalIngredients : safeIngredients.length;
+
+    ingredientsResult = {
+      items: safeIngredients.map((ing) => ({
+        id: ing.id,
+        name: ing.name,
+        category: ing.category,
+        standardUnit: ing.standardUnit,
+        imageUrl: ing.imageUrl,
+        isAllergenCommon: ing.isAllergenCommon,
+      })),
+      total: safeTotal,
+      page,
+      totalPages: Math.ceil(safeTotal / limit),
+    };
+  }
+
   return res.status(200).json({
     success: true,
     message: 'Tìm kiếm thành công',
@@ -179,6 +222,7 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
       keyword: q,
       recipes: recipesResult,
       users: usersResult,
+      ingredients: ingredientsResult,
     },
   });
 };

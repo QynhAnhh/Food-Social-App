@@ -48,6 +48,7 @@ export const prismaMock = {
   ingredient: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    count: jest.fn(),
   },
   dietaryRegime: {
     findMany: jest.fn(),

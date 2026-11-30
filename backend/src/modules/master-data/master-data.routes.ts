@@ -4,6 +4,8 @@ import {
   getCategories,
   getDietaryRegimes,
   getIngredients,
+  getIngredientCategories,
+  getIngredientById,
 } from './master-data.controller';
 
 // router cho categories
@@ -16,4 +18,6 @@ dietaryRegimesRouter.get('/', asyncHandler(getDietaryRegimes));
 
 // router cho ingredients
 export const ingredientsRouter = Router();
+ingredientsRouter.get('/categories', asyncHandler(getIngredientCategories));
 ingredientsRouter.get('/', asyncHandler(getIngredients));
+ingredientsRouter.get('/:id', asyncHandler(getIngredientById));

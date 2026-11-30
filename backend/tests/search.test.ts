@@ -46,6 +46,9 @@ describe('Global Search APIs', () => {
     ]);
     prismaMock.follow.findMany.mockResolvedValueOnce([]);
 
+    prismaMock.ingredient.count.mockResolvedValueOnce(0);
+    prismaMock.ingredient.findMany.mockResolvedValueOnce([]);
+
     const res = await request(app).get('/api/v1/search?q=tuan').set(AUTH_HEADER);
 
     expect(res.status).toBe(200);
@@ -54,5 +57,28 @@ describe('Global Search APIs', () => {
     expect(res.body.data.recipes.items[0].title).toBe('Bò xào hành tây');
     expect(res.body.data.users.items).toHaveLength(1);
     expect(res.body.data.users.items[0].nickname).toBe('chef_tuan');
+  });
+
+  it('3. GET /api/v1/search - Tìm kiếm riêng nguyên liệu (type=ingredients)', async () => {
+    prismaMock.ingredient.count.mockResolvedValueOnce(1);
+    prismaMock.ingredient.findMany.mockResolvedValueOnce([
+      {
+        id: 1,
+        name: 'Thịt bò thăn',
+        category: 'Meat',
+        standardUnit: 'gram',
+        imageUrl: null,
+        isAllergenCommon: false,
+      },
+    ]);
+
+    const res = await request(app).get('/api/v1/search?q=bo&type=ingredients&category=Thịt');
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.ingredients.items).toHaveLength(1);
+    expect(res.body.data.ingredients.items[0].name).toBe('Thịt bò thăn');
+    expect(res.body.data.recipes.items).toHaveLength(0);
+    expect(res.body.data.users.items).toHaveLength(0);
   });
 });
