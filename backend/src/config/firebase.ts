@@ -29,3 +29,5 @@ export const firebaseMessaging = admin.messaging();
 export const firebaseDatabase = process.env.FIREBASE_DATABASE_URL
   ? admin.database()
   : null;
+
+export const firebaseRemoteConfig = admin.remoteConfig();
