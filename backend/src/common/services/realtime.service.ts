@@ -9,8 +9,10 @@ export const isRealtimeConfigured = (): boolean => {
 
 export interface LiveRecipeStats {
   favoritesCount?: number;
-  reviewsCount?: number;
+  ratingsCount?: number;
+  commentsCount?: number;
   averageRating?: number;
+  reviewsCount?: number;
   cooksnapsCount?: number;
 }
 

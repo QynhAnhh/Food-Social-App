@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../../config/prisma';
-import { AppError, ErrorCodes } from '../../common/errors';
+import { BadRequestError, NotFoundError, ErrorCodes } from '../../common/errors';
 
 export interface AddRecipeToShoppingListInput {
   userId: string;
@@ -46,7 +46,7 @@ export async function addRecipeToShoppingList(
   const { userId, recipeId, servingsMultiplier = 1 } = input;
 
   if (servingsMultiplier <= 0) {
-    throw new AppError(400, ErrorCodes.INVALID_INPUT, 'Hệ số khẩu phần phải lớn hơn 0.');
+    throw new BadRequestError('Hệ số khẩu phần phải lớn hơn 0.', ErrorCodes.INVALID_INPUT);
   }
 
   // kiểm tra công thức và lấy danh sách nguyên liệu
@@ -62,14 +62,13 @@ export async function addRecipeToShoppingList(
   });
 
   if (!recipe) {
-    throw new AppError(404, ErrorCodes.RECIPE_NOT_FOUND, 'Công thức nấu ăn không tồn tại.');
+    throw new NotFoundError('Công thức nấu ăn không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
   }
 
   if (recipe.ingredients.length === 0) {
-    throw new AppError(
-      400,
-      ErrorCodes.RECIPE_MISSING_INGREDIENTS,
+    throw new BadRequestError(
       'Công thức không có nguyên liệu nào để thêm vào giỏ đi chợ.',
+      ErrorCodes.RECIPE_MISSING_INGREDIENTS,
     );
   }
 
@@ -173,7 +172,7 @@ export async function addCustomIngredientToShoppingList(
   const db: any = prismaClient;
 
   if (quantity <= 0) {
-    throw new AppError(400, ErrorCodes.INVALID_INPUT, 'Định lượng phải lớn hơn 0.');
+    throw new BadRequestError('Định lượng phải lớn hơn 0.', ErrorCodes.INVALID_INPUT);
   }
 
   const ingredient = await db.ingredient.findUnique({
@@ -181,7 +180,7 @@ export async function addCustomIngredientToShoppingList(
   });
 
   if (!ingredient) {
-    throw new AppError(404, ErrorCodes.INGREDIENT_NOT_FOUND, 'Nguyên liệu không tồn tại trong từ điển.');
+    throw new NotFoundError('Nguyên liệu không tồn tại trong từ điển.', ErrorCodes.INGREDIENT_NOT_FOUND);
   }
 
   const existing = await db.shoppingListItem.findUnique({
@@ -303,7 +302,7 @@ export async function toggleShoppingItemBought(
   });
 
   if (!item) {
-    throw new AppError(404, ErrorCodes.SHOPPING_ITEM_NOT_FOUND, 'Mục giỏ hàng không tồn tại.');
+    throw new NotFoundError('Mục giỏ hàng không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
   }
 
   const nextStatus = isPurchased !== undefined ? isPurchased : !item.isPurchased;
@@ -331,7 +330,7 @@ export async function updateShoppingItemQuantity(
   const db: any = prismaClient;
 
   if (totalQuantity <= 0) {
-    throw new AppError(400, ErrorCodes.INVALID_INPUT, 'Định lượng phải lớn hơn 0.');
+    throw new BadRequestError('Định lượng phải lớn hơn 0.', ErrorCodes.INVALID_INPUT);
   }
 
   const item = await db.shoppingListItem.findFirst({
@@ -339,7 +338,7 @@ export async function updateShoppingItemQuantity(
   });
 
   if (!item) {
-    throw new AppError(404, ErrorCodes.SHOPPING_ITEM_NOT_FOUND, 'Mục giỏ hàng không tồn tại.');
+    throw new NotFoundError('Mục giỏ hàng không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
   }
 
   const updated = await db.shoppingListItem.update({
@@ -368,7 +367,7 @@ export async function removeShoppingListItem(
   });
 
   if (!item) {
-    throw new AppError(404, ErrorCodes.SHOPPING_ITEM_NOT_FOUND, 'Mục giỏ hàng không tồn tại.');
+    throw new NotFoundError('Mục giỏ hàng không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
   }
 
   await db.shoppingListItem.delete({
@@ -457,4 +456,350 @@ export async function clearShoppingList(
     message: 'Đã dọn sạch toàn bộ giỏ đi chợ.',
     deletedCount: result.count,
   };
+}
+
+// ==========================================
+// TẦNG NGHIỆP VỤ CHO CONTROLLER (3-TIER LAYER)
+// ==========================================
+
+export const formatShoppingItem = (item: any) => ({
+  id: item.id,
+  name: item.ingredient ? item.ingredient.name : item.customName,
+  ingredientId: item.ingredientId,
+  imageUrl: item.ingredient?.imageUrl ?? null,
+  quantity: item.quantity,
+  unit: item.unit ?? item.ingredient?.standardUnit ?? '',
+  isChecked: item.isChecked,
+  note: item.note,
+  source: item.sourceRecipe
+    ? {
+        type: 'RECIPE' as const,
+        recipeId: item.sourceRecipe.id,
+        title: item.sourceRecipe.title,
+        thumbnailUrl: item.sourceRecipe.thumbnailUrl,
+      }
+    : {
+        type: 'MANUAL' as const,
+        recipeId: null,
+        title: 'Thêm thủ công',
+        thumbnailUrl: null,
+      },
+  createdAt: item.createdAt,
+  updatedAt: item.updatedAt,
+});
+
+export async function getShoppingListItems(
+  userId: string,
+  filter?: { isChecked?: boolean; sourceRecipeId?: string },
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const items = await db.shoppingListItem.findMany({
+    where: {
+      userId,
+      ...(filter?.isChecked !== undefined && { isChecked: filter.isChecked }),
+      ...(filter?.sourceRecipeId && { sourceRecipeId: filter.sourceRecipeId }),
+    },
+    include: {
+      ingredient: {
+        select: { id: true, name: true, standardUnit: true, imageUrl: true },
+      },
+      sourceRecipe: {
+        select: { id: true, title: true, thumbnailUrl: true },
+      },
+    },
+    orderBy: [{ isChecked: 'asc' }, { createdAt: 'desc' }],
+  });
+
+  const formatted = items.map(formatShoppingItem);
+  const checkedCount = formatted.filter((i: any) => i.isChecked).length;
+
+  return {
+    summary: {
+      total: formatted.length,
+      checkedCount,
+      uncheckedCount: formatted.length - checkedCount,
+    },
+    items: formatted,
+  };
+}
+
+export async function addShoppingItemEntry(
+  userId: string,
+  data: {
+    ingredientId?: number;
+    customName?: string;
+    quantity: number;
+    unit?: string;
+    sourceRecipeId?: string;
+    note?: string;
+  },
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const { ingredientId, customName, quantity, unit, sourceRecipeId, note } = data;
+  let resolvedUnit = unit ?? null;
+
+  if (ingredientId) {
+    const ingredient = await db.ingredient.findUnique({
+      where: { id: ingredientId },
+    });
+    if (!ingredient) {
+      throw new NotFoundError('Nguyên liệu không tồn tại.', ErrorCodes.INGREDIENT_NOT_FOUND);
+    }
+    resolvedUnit = unit ?? ingredient.standardUnit;
+  }
+
+  if (sourceRecipeId) {
+    const recipe = await db.recipe.findUnique({
+      where: { id: sourceRecipeId },
+      select: { id: true },
+    });
+    if (!recipe) {
+      throw new NotFoundError('Công thức nguồn không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
+    }
+  }
+
+  if (ingredientId) {
+    const existing = await db.shoppingListItem.findFirst({
+      where: {
+        userId,
+        ingredientId,
+        sourceRecipeId: sourceRecipeId ?? null,
+        isChecked: false,
+      },
+    });
+
+    if (existing) {
+      const updated = await db.shoppingListItem.update({
+        where: { id: existing.id },
+        data: { quantity: existing.quantity + quantity },
+        include: {
+          ingredient: {
+            select: { id: true, name: true, standardUnit: true, imageUrl: true },
+          },
+          sourceRecipe: {
+            select: { id: true, title: true, thumbnailUrl: true },
+          },
+        },
+      });
+
+      return {
+        item: formatShoppingItem(updated),
+        aggregated: true,
+      };
+    }
+  }
+
+  const created = await db.shoppingListItem.create({
+    data: {
+      userId,
+      ingredientId: ingredientId ?? null,
+      customName: ingredientId ? null : customName ?? null,
+      quantity,
+      unit: resolvedUnit,
+      sourceRecipeId: sourceRecipeId ?? null,
+      note: note ?? null,
+    },
+    include: {
+      ingredient: {
+        select: { id: true, name: true, standardUnit: true, imageUrl: true },
+      },
+      sourceRecipe: {
+        select: { id: true, title: true, thumbnailUrl: true },
+      },
+    },
+  });
+
+  return {
+    item: formatShoppingItem(created),
+    aggregated: false,
+  };
+}
+
+export async function addMissingFromRecipeService(
+  userId: string,
+  recipeId: string,
+  options: { subtractFridge?: boolean; servingsMultiplier?: number } = {},
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const { subtractFridge = true, servingsMultiplier = 1 } = options;
+
+  const recipe = await db.recipe.findUnique({
+    where: { id: recipeId },
+    include: {
+      ingredients: {
+        include: { ingredient: true },
+      },
+    },
+  });
+
+  if (!recipe) {
+    throw new NotFoundError('Công thức không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
+  }
+
+  const fridgeMap = new Map<number, number>();
+  if (subtractFridge) {
+    const fridgeItems = await db.userFridgeItem.findMany({
+      where: { userId },
+      select: { ingredientId: true, quantity: true },
+    });
+    fridgeItems.forEach((f: any) => fridgeMap.set(f.ingredientId, f.quantity));
+  }
+
+  const addedItems = await db.$transaction(async (tx: any) => {
+    const results: any[] = [];
+
+    for (const ri of recipe.ingredients) {
+      const requiredQty = ri.quantity * servingsMultiplier;
+      const availableQty = subtractFridge ? fridgeMap.get(ri.ingredientId) ?? 0 : 0;
+      const missingQty = Number((requiredQty - availableQty).toFixed(2));
+
+      if (missingQty <= 0) continue;
+
+      const existing = await tx.shoppingListItem.findFirst({
+        where: {
+          userId,
+          ingredientId: ri.ingredientId,
+          sourceRecipeId: recipeId,
+          isChecked: false,
+        },
+      });
+
+      const saved = existing
+        ? await tx.shoppingListItem.update({
+            where: { id: existing.id },
+            data: { quantity: Number((existing.quantity + missingQty).toFixed(2)) },
+            include: {
+              ingredient: {
+                select: { id: true, name: true, standardUnit: true, imageUrl: true },
+              },
+              sourceRecipe: {
+                select: { id: true, title: true, thumbnailUrl: true },
+              },
+            },
+          })
+        : await tx.shoppingListItem.create({
+            data: {
+              userId,
+              ingredientId: ri.ingredientId,
+              quantity: missingQty,
+              unit: ri.ingredient.standardUnit,
+              sourceRecipeId: recipeId,
+              note: ri.note,
+            },
+            include: {
+              ingredient: {
+                select: { id: true, name: true, standardUnit: true, imageUrl: true },
+              },
+              sourceRecipe: {
+                select: { id: true, title: true, thumbnailUrl: true },
+              },
+            },
+          });
+
+      results.push(formatShoppingItem(saved));
+    }
+
+    return results;
+  });
+
+  return {
+    recipeTitle: recipe.title,
+    addedItems,
+  };
+}
+
+export async function toggleShoppingItemService(
+  userId: string,
+  itemId: string,
+  isChecked?: boolean,
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const existing = await db.shoppingListItem.findFirst({
+    where: { id: itemId, userId },
+  });
+
+  if (!existing) {
+    throw new NotFoundError('Mục giỏ đi chợ không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
+  }
+
+  const explicitValue = typeof isChecked === 'boolean' ? isChecked : !existing.isChecked;
+
+  const updated = await db.shoppingListItem.update({
+    where: { id: itemId },
+    data: { isChecked: explicitValue },
+    include: {
+      ingredient: {
+        select: { id: true, name: true, standardUnit: true, imageUrl: true },
+      },
+      sourceRecipe: {
+        select: { id: true, title: true, thumbnailUrl: true },
+      },
+    },
+  });
+
+  return formatShoppingItem(updated);
+}
+
+export async function updateShoppingItemEntry(
+  userId: string,
+  itemId: string,
+  data: any,
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const existing = await db.shoppingListItem.findFirst({
+    where: { id: itemId, userId },
+  });
+
+  if (!existing) {
+    throw new NotFoundError('Mục giỏ đi chợ không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
+  }
+
+  const updated = await db.shoppingListItem.update({
+    where: { id: itemId },
+    data,
+    include: {
+      ingredient: {
+        select: { id: true, name: true, standardUnit: true, imageUrl: true },
+      },
+      sourceRecipe: {
+        select: { id: true, title: true, thumbnailUrl: true },
+      },
+    },
+  });
+
+  return formatShoppingItem(updated);
+}
+
+export async function clearCheckedShoppingItemsService(
+  userId: string,
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const result = await db.shoppingListItem.deleteMany({
+    where: { userId, isChecked: true },
+  });
+  return { deletedCount: result.count };
+}
+
+export async function deleteShoppingItemEntry(
+  userId: string,
+  itemId: string,
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+  const existing = await db.shoppingListItem.findFirst({
+    where: { id: itemId, userId },
+  });
+
+  if (!existing) {
+    throw new NotFoundError('Mục giỏ đi chợ không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
+  }
+
+  await db.shoppingListItem.delete({ where: { id: itemId } });
+  return { message: 'Đã xóa mục khỏi giỏ đi chợ.' };
 }

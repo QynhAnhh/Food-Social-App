@@ -142,6 +142,7 @@ export async function createRecipeTransaction(
         thumbnailUrl: data.thumbnailUrl,
         cookingTime: data.cookingTime,
         servings: data.servings && data.servings > 0 ? data.servings : 2,
+        status: (data as any).status || 'PUBLISHED',
       },
     });
 

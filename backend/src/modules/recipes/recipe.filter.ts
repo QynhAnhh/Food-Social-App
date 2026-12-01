@@ -46,6 +46,8 @@ export interface FilteredRecipeItem {
   }>;
   ingredientsCount: number;  // tổng số nguyên liệu cần dùng
   stats: {
+    ratingsCount?: number;
+    commentsCount?: number;
     reviewsCount: number;
     cooksnapsCount: number;
     favoritesCount: number;
@@ -237,8 +239,8 @@ export async function filterRecipesQuery(
         },
         _count: {
           select: {
-            reviews: true,
-            cooksnaps: true,
+            ratings: true,
+            comments: true,
             favoritedBy: true,
           },
         },
@@ -292,8 +294,10 @@ export async function filterRecipesQuery(
       dietaryTags: recipe.dietaryTags.map((tag) => tag.dietaryRegime),
       ingredientsCount: recipe.ingredients.length,
       stats: {
-        reviewsCount: recipe._count.reviews,
-        cooksnapsCount: recipe._count.cooksnaps,
+        ratingsCount: recipe._count.ratings,
+        commentsCount: recipe._count.comments,
+        reviewsCount: recipe._count.ratings,
+        cooksnapsCount: recipe._count.comments,
         favoritesCount: recipe._count.favoritedBy,
       },
       isFavorited: userId ? favoritedRecipeIds.has(recipe.id) : false,

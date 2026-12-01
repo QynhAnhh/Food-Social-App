@@ -21,9 +21,29 @@ enum RecipeStatus {
 
 enum NotificationType {
   NEW_FOLLOWER
-  NEW_REVIEW
-  NEW_COOKSNAP
+  NEW_RATING
+  NEW_COMMENT
   SYSTEM
+}
+
+enum ReportType {
+  RECIPE
+  COMMENT
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportReason {
+  INAPPROPRIATE_CONTENT
+  SPAM
+  HARASSMENT
+  FALSE_INFORMATION
+  COPYRIGHT
+  OTHER
 }
 
 model User {
@@ -42,8 +62,8 @@ model User {
   allergies             UserAllergy[]
   fridgeItems           UserFridgeItem[]
   favoriteRecipes       FavoriteRecipe[]
-  reviews               Review[]
-  cooksnaps             Cooksnap[]
+  ratings               RecipeRating[]
+  comments              RecipeComment[]
   savedFilters          SavedFilter[]
   shoppingListItems     ShoppingListItem[]
   followers             Follow[]           @relation("UserFollowers")
@@ -51,6 +71,7 @@ model User {
   devices               UserDevice[]
   receivedNotifications Notification[]     @relation("NotificationRecipient")
   sentNotifications     Notification[]     @relation("NotificationActor")
+  reports               Report[]           @relation("UserReports")
 
   @@map("users")
 }
@@ -77,12 +98,16 @@ model DietaryRegime {
 }
 
 model Ingredient {
-  id               Int     @id @default(autoincrement())
-  name             String  @unique
-  category         String? // Category: Greens, Roots, Fruits, Meat, Fish, Seafood, Eggs, Dairy, Mushrooms, Beans, Grains, Seasoning, Other
-  standardUnit     String  @map("standard_unit")
-  imageUrl         String? @map("image_url")
-  isAllergenCommon Boolean @default(false) @map("is_allergen_common")
+  id               Int      @id @default(autoincrement())
+  name             String   @unique
+  category         String?  // Category: Greens, Roots, Fruits, Meat, Fish, Seafood, Eggs, Dairy, Mushrooms, Beans, Grains, Seasoning, Other
+  standardUnit     String   @map("standard_unit")
+  imageUrl         String?  @map("image_url")
+  isAllergenCommon Boolean  @default(false) @map("is_allergen_common")
+  isVerified       Boolean  @default(true) @map("is_verified")
+  createdBy        String?  @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
 
   recipeIngredients RecipeIngredient[]
   userAllergies     UserAllergy[]
@@ -90,6 +115,7 @@ model Ingredient {
   shoppingListItems ShoppingListItem[]
 
   @@index([category])
+  @@index([isVerified])
   @@map("ingredients")
 }
 
@@ -139,10 +165,11 @@ model Recipe {
   ingredients               RecipeIngredient[]
   dietaryTags               RecipeDietaryTag[]
   favoritedBy               FavoriteRecipe[]
-  reviews                   Review[]
-  cooksnaps                 Cooksnap[]
+  ratings                   RecipeRating[]
+  comments                  RecipeComment[]
   shoppingListItems         ShoppingListItem[]
   shoppingListRecipeSources ShoppingListRecipeSource[]
+  reports                   Report[]
 
   @@map("recipes")
 }
@@ -197,33 +224,36 @@ model FavoriteRecipe {
   @@map("favorite_recipes")
 }
 
-model Review {
+model RecipeRating {
   id        String   @id @default(uuid())
   recipeId  String   @map("recipe_id")
   userId    String   @map("user_id")
   rating    Int
-  comment   String?
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([recipeId, userId])
-  @@map("reviews")
+  @@map("recipe_ratings")
 }
 
-model Cooksnap {
+model RecipeComment {
   id        String   @id @default(uuid())
   recipeId  String   @map("recipe_id")
   userId    String   @map("user_id")
-  imageUrl  String   @map("image_url")
-  caption   String?
+  content   String?
+  imageUrl  String?  @map("image_url")
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe  Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports Report[]
 
-  @@map("cooksnaps")
+  @@index([recipeId, createdAt])
+  @@map("recipe_comments")
 }
 
 // ================= NEW MODELS =================
@@ -334,4 +364,30 @@ model Notification {
 
   @@index([recipientId, isRead, createdAt])
   @@map("notifications")
+}
+
+model Report {
+  id         String       @id @default(uuid())
+  reporterId String       @map("reporter_id")
+  type       ReportType   @map("type")
+  reason     ReportReason @map("reason")
+  details    String?      @map("details")
+  status     ReportStatus @default(PENDING) @map("status")
+  adminNote  String?      @map("admin_note")
+
+  // Liên kết tùy chọn theo loại đối tượng bị báo cáo
+  recipeId   String?        @map("recipe_id")
+  recipe     Recipe?        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  commentId  String?        @map("comment_id")
+  comment    RecipeComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  reporter   User           @relation("UserReports", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([type])
+  @@map("reports")
 }

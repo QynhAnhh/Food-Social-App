@@ -1,8 +1,8 @@
 import { Response } from 'express';
 import { z } from 'zod';
-import { prisma } from '../../config/prisma';
 import { AuthRequest } from '../../common/middlewares/auth.middleware';
 import { ErrorCodes } from '../../common/errors';
+import * as savedFilterService from './saved-filter.service';
 
 const savedFilterSchema = z.object({
   name: z.string().trim().min(1, 'Tên bộ lọc không được để trống').max(60),
@@ -20,16 +20,7 @@ const updateSavedFilterSchema = savedFilterSchema.partial();
 // GET /api/v1/saved-filters
 export const getSavedFilters = async (req: AuthRequest, res: Response) => {
   const userId = req.user!.id;
-
-  const filters = await prisma.savedFilter.findMany({
-    where: { userId },
-    include: {
-      category: {
-        select: { id: true, name: true, slug: true },
-      },
-    },
-    orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
-  });
+  const filters = await savedFilterService.getUserSavedFilters(userId);
 
   return res.status(200).json({
     success: true,
@@ -50,46 +41,7 @@ export const createSavedFilter = async (req: AuthRequest, res: Response) => {
   }
 
   const userId = req.user!.id;
-  const data = parsed.data;
-
-  if (data.categoryId) {
-    const category = await prisma.category.findUnique({
-      where: { id: data.categoryId },
-    });
-    if (!category) {
-      return res.status(404).json({
-        success: false,
-        errorCode: ErrorCodes.CATEGORY_NOT_FOUND,
-        message: 'Danh mục không tồn tại.',
-      });
-    }
-  }
-
-  const created = await prisma.$transaction(async (tx) => {
-    if (data.isDefault) {
-      await tx.savedFilter.updateMany({
-        where: { userId, isDefault: true },
-        data: { isDefault: false },
-      });
-    }
-
-    return tx.savedFilter.create({
-      data: {
-        userId,
-        name: data.name,
-        categoryId: data.categoryId ?? null,
-        dietaryRegimeIds: data.dietaryRegimeIds,
-        maxCookingTime: data.maxCookingTime ?? null,
-        minRating: data.minRating ?? null,
-        excludeAllergies: data.excludeAllergies,
-        sortBy: data.sortBy ?? null,
-        isDefault: data.isDefault,
-      },
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-      },
-    });
-  });
+  const created = await savedFilterService.createSavedFilter(userId, parsed.data);
 
   return res.status(201).json({
     success: true,
@@ -111,37 +63,7 @@ export const updateSavedFilter = async (req: AuthRequest, res: Response) => {
 
   const userId = req.user!.id;
   const filterId = String(req.params.id);
-
-  const existing = await prisma.savedFilter.findFirst({
-    where: { id: filterId, userId },
-  });
-
-  if (!existing) {
-    return res.status(404).json({
-      success: false,
-      errorCode: ErrorCodes.SAVED_FILTER_NOT_FOUND,
-      message: 'Bộ lọc không tồn tại.',
-    });
-  }
-
-  const data = parsed.data;
-
-  const updated = await prisma.$transaction(async (tx) => {
-    if (data.isDefault === true) {
-      await tx.savedFilter.updateMany({
-        where: { userId, isDefault: true, NOT: { id: filterId } },
-        data: { isDefault: false },
-      });
-    }
-
-    return tx.savedFilter.update({
-      where: { id: filterId },
-      data,
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-      },
-    });
-  });
+  const updated = await savedFilterService.updateSavedFilter(userId, filterId, parsed.data);
 
   return res.status(200).json({
     success: true,
@@ -157,33 +79,7 @@ export const setDefaultSavedFilter = async (
 ) => {
   const userId = req.user!.id;
   const filterId = String(req.params.id);
-
-  const existing = await prisma.savedFilter.findFirst({
-    where: { id: filterId, userId },
-  });
-
-  if (!existing) {
-    return res.status(404).json({
-      success: false,
-      errorCode: ErrorCodes.SAVED_FILTER_NOT_FOUND,
-      message: 'Bộ lọc không tồn tại.',
-    });
-  }
-
-  const updated = await prisma.$transaction(async (tx) => {
-    await tx.savedFilter.updateMany({
-      where: { userId, isDefault: true },
-      data: { isDefault: false },
-    });
-
-    return tx.savedFilter.update({
-      where: { id: filterId },
-      data: { isDefault: true },
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-      },
-    });
-  });
+  const updated = await savedFilterService.setDefaultSavedFilter(userId, filterId);
 
   return res.status(200).json({
     success: true,
@@ -196,20 +92,7 @@ export const setDefaultSavedFilter = async (
 export const deleteSavedFilter = async (req: AuthRequest, res: Response) => {
   const userId = req.user!.id;
   const filterId = String(req.params.id);
-
-  const existing = await prisma.savedFilter.findFirst({
-    where: { id: filterId, userId },
-  });
-
-  if (!existing) {
-    return res.status(404).json({
-      success: false,
-      errorCode: ErrorCodes.SAVED_FILTER_NOT_FOUND,
-      message: 'Bộ lọc không tồn tại.',
-    });
-  }
-
-  await prisma.savedFilter.delete({ where: { id: filterId } });
+  await savedFilterService.deleteSavedFilter(userId, filterId);
 
   return res.status(200).json({
     success: true,

@@ -1,8 +1,11 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import { firebaseRemoteConfig } from '../../config/firebase';
 import { AuthRequest } from '../../common/middlewares/auth.middleware';
-import { ErrorCodes } from '../../common/errors';
+import { ForbiddenError, ErrorCodes } from '../../common/errors';
+import {
+  getRemoteConfigService,
+  updateRemoteConfigParamService,
+} from './remote-config.service';
 
 const updateConfigSchema = z.object({
   key: z.string().trim().min(1).max(64),
@@ -12,23 +15,12 @@ const updateConfigSchema = z.object({
 
 // GET /api/v1/remote-config (Public — trả về toàn bộ cặp key-value mặc định hiện tại)
 export const getRemoteConfig = async (_req: Request, res: Response) => {
-  const template = await firebaseRemoteConfig.getTemplate();
-  const config: Record<string, string> = {};
-
-  for (const [key, param] of Object.entries(template.parameters)) {
-    const defaultVal = param.defaultValue as { value?: string } | undefined;
-    if (defaultVal?.value !== undefined) {
-      config[key] = defaultVal.value;
-    }
-  }
+  const result = await getRemoteConfigService();
 
   return res.status(200).json({
     success: true,
     message: 'Lấy cấu hình Remote Config thành công.',
-    data: {
-      versionNumber: template.version?.versionNumber ?? null,
-      config,
-    },
+    data: result,
   });
 };
 
@@ -38,11 +30,10 @@ export const updateRemoteConfigParam = async (
   res: Response,
 ) => {
   if (req.user?.role !== 'ADMIN') {
-    return res.status(403).json({
-      success: false,
-      errorCode: ErrorCodes.FORBIDDEN_RESOURCE,
-      message: 'Chỉ quản trị viên mới có quyền thay đổi Remote Config.',
-    });
+    throw new ForbiddenError(
+      'Chỉ quản trị viên mới có quyền thay đổi Remote Config.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+    );
   }
 
   const parsed = updateConfigSchema.safeParse(req.body);
@@ -54,24 +45,11 @@ export const updateRemoteConfigParam = async (
     });
   }
 
-  const { key, value, description } = parsed.data;
-  const template = await firebaseRemoteConfig.getTemplate();
-
-  template.parameters[key] = {
-    defaultValue: { value: String(value) },
-    ...(description ? { description } : {}),
-  };
-
-  const validated = await firebaseRemoteConfig.validateTemplate(template);
-  const published = await firebaseRemoteConfig.publishTemplate(validated);
+  const result = await updateRemoteConfigParamService(parsed.data);
 
   return res.status(200).json({
     success: true,
-    message: `Đã cập nhật và publish cấu hình "${key}".`,
-    data: {
-      versionNumber: published.version?.versionNumber ?? null,
-      key,
-      value: String(value),
-    },
+    message: `Đã cập nhật và publish cấu hình "${result.key}".`,
+    data: result,
   });
 };
