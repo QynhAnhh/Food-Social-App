@@ -8,18 +8,17 @@ import { asyncHandler } from '../../common/middlewares/async-handler';
 
 import {
   getNewsFeed,
-  cooksnapUpload,
+  commentUpload,
   followUser,
   unfollowUser,
   getFollowers,
   getFollowing,
-  getRecipeReviews,
-  createRecipeReview,
-  updateRecipeReview,
-  deleteRecipeReview,
-  getRecipeCooksnaps,
-  createCooksnap,
-  deleteCooksnap,
+  rateRecipe,
+  getMyRecipeRating,
+  deleteMyRecipeRating,
+  getRecipeComments,
+  createRecipeComment,
+  deleteRecipeComment,
 } from './social.controller';
 
 export const socialRouter = Router();
@@ -62,47 +61,41 @@ socialRouter.get(
   asyncHandler(getFollowing),
 );
 
-// Reviews
-socialRouter.get(
-  '/recipes/:recipeId/reviews',
-  optionalAuthenticate,
-  asyncHandler(getRecipeReviews),
-);
-
+// ==================== RATINGS (ĐÁNH GIÁ SAO) ====================
 socialRouter.post(
-  '/recipes/:recipeId/reviews',
+  '/recipes/:recipeId/ratings',
   authenticate,
-  asyncHandler(createRecipeReview),
+  asyncHandler(rateRecipe),
 );
 
-socialRouter.put(
-  '/recipes/:recipeId/reviews/:reviewId',
+socialRouter.get(
+  '/recipes/:recipeId/ratings/me',
   authenticate,
-  asyncHandler(updateRecipeReview),
+  asyncHandler(getMyRecipeRating),
 );
 
 socialRouter.delete(
-  '/recipes/:recipeId/reviews/:reviewId',
+  '/recipes/:recipeId/ratings/me',
   authenticate,
-  asyncHandler(deleteRecipeReview),
+  asyncHandler(deleteMyRecipeRating),
 );
 
-// Cooksnaps
+// ==================== COMMENTS (BÌNH LUẬN ĐA PHƯƠNG TIỆN) ====================
 socialRouter.get(
-  '/recipes/:recipeId/cooksnaps',
+  '/recipes/:recipeId/comments',
   optionalAuthenticate,
-  asyncHandler(getRecipeCooksnaps),
+  asyncHandler(getRecipeComments),
 );
 
 socialRouter.post(
-  '/recipes/:recipeId/cooksnaps',
+  '/recipes/:recipeId/comments',
   authenticate,
-  cooksnapUpload.single('image'),
-  asyncHandler(createCooksnap),
+  commentUpload.single('image'),
+  asyncHandler(createRecipeComment),
 );
 
 socialRouter.delete(
-  '/cooksnaps/:cooksnapId',
+  '/comments/:commentId',
   authenticate,
-  asyncHandler(deleteCooksnap),
+  asyncHandler(deleteRecipeComment),
 );
