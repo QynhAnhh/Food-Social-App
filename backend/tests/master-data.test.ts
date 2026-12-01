@@ -2,6 +2,8 @@ import request from 'supertest';
 import { app } from '../src/app';
 import { prismaMock } from './setup';
 
+const AUTH_HEADER = { Authorization: 'Bearer valid-token' };
+
 describe('Master Data APIs', () => {
   it('1. GET /api/v1/categories - Trả về danh sách danh mục món ăn chuẩn', async () => {
     prismaMock.category.findMany.mockResolvedValueOnce([
@@ -89,5 +91,145 @@ describe('Master Data APIs', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.name).toBe('Rau muống');
+  });
+
+  it('7. POST /api/v1/ingredients - Người dùng tạo nguyên liệu mới thành công (isVerified: false)', async () => {
+    prismaMock.ingredient.findFirst.mockResolvedValueOnce(null);
+    prismaMock.ingredient.create.mockResolvedValueOnce({
+      id: 53,
+      name: 'Lá giang',
+      category: 'Greens',
+      standardUnit: 'bó',
+      imageUrl: null,
+      isAllergenCommon: false,
+      isVerified: false,
+      createdBy: 'user-uuid-1',
+    });
+
+    const res = await request(app)
+      .post('/api/v1/ingredients')
+      .set(AUTH_HEADER)
+      .send({
+        name: 'Lá giang',
+        category: 'Rau',
+        standardUnit: 'bó',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.id).toBe(53);
+    expect(res.body.data.name).toBe('Lá giang');
+    expect(res.body.data.isVerified).toBe(false);
+  });
+
+  it('8. POST /api/v1/ingredients - Trả về nguyên liệu có sẵn nếu tên đã tồn tại', async () => {
+    prismaMock.ingredient.findFirst.mockResolvedValueOnce({
+      id: 10,
+      name: 'Lá giang',
+      category: 'Greens',
+      standardUnit: 'bó',
+      imageUrl: null,
+      isAllergenCommon: false,
+      isVerified: true,
+      createdBy: null,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/ingredients')
+      .set(AUTH_HEADER)
+      .send({
+        name: 'Lá giang',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.id).toBe(10);
+  });
+
+  it('9. GET /api/v1/ingredients/unverified - ADMIN xem danh sách nguyên liệu chờ duyệt', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: 'admin-1',
+      firebaseUid: 'firebase-uid-123',
+      email: 'admin@gmail.com',
+      nickname: 'admin',
+      fullName: 'Admin Bếp',
+      role: 'ADMIN',
+    });
+
+    prismaMock.ingredient.findMany.mockResolvedValueOnce([
+      {
+        id: 53,
+        name: 'Lá giang',
+        category: 'Greens',
+        standardUnit: 'bó',
+        imageUrl: null,
+        isAllergenCommon: false,
+        isVerified: false,
+        createdBy: 'user-uuid-1',
+      },
+    ]);
+
+    const res = await request(app)
+      .get('/api/v1/ingredients/unverified')
+      .set(AUTH_HEADER);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].isVerified).toBe(false);
+  });
+
+  it('10. PATCH /api/v1/ingredients/:id/verify - ADMIN duyệt và chuẩn hóa nguyên liệu', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: 'admin-1',
+      firebaseUid: 'firebase-uid-123',
+      email: 'admin@gmail.com',
+      nickname: 'admin',
+      fullName: 'Admin Bếp',
+      role: 'ADMIN',
+    });
+
+    prismaMock.ingredient.findUnique.mockResolvedValueOnce({
+      id: 53,
+      name: 'Lá giang',
+      category: 'Other',
+      standardUnit: 'bó',
+      isVerified: false,
+    });
+
+    prismaMock.ingredient.update.mockResolvedValueOnce({
+      id: 53,
+      name: 'Lá giang tươi',
+      category: 'Greens',
+      standardUnit: 'bó',
+      imageUrl: null,
+      isAllergenCommon: false,
+      isVerified: true,
+      createdBy: 'user-uuid-1',
+    });
+
+    const res = await request(app)
+      .patch('/api/v1/ingredients/53/verify')
+      .set(AUTH_HEADER)
+      .send({
+        name: 'Lá giang tươi',
+        category: 'Rau',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.isVerified).toBe(true);
+    expect(res.body.data.name).toBe('Lá giang tươi');
+  });
+
+  it('11. PATCH /api/v1/ingredients/:id/verify - Người dùng thường cố duyệt bị 403 Forbidden', async () => {
+    // default user role is 'USER'
+    const res = await request(app)
+      .patch('/api/v1/ingredients/53/verify')
+      .set(AUTH_HEADER)
+      .send({ name: 'Hack' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.success).toBe(false);
   });
 });

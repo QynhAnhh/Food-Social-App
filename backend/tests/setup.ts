@@ -48,6 +48,9 @@ export const prismaMock = {
   ingredient: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
     count: jest.fn(),
   },
   dietaryRegime: {
@@ -174,6 +177,15 @@ export const firebaseDatabaseMock = {
   })),
 };
 
+export const firebaseRemoteConfigMock = {
+  getTemplate: jest.fn().mockResolvedValue({
+    parameters: {},
+    version: { versionNumber: 1 },
+  }),
+  validateTemplate: jest.fn((t) => Promise.resolve(t)),
+  publishTemplate: jest.fn((t) => Promise.resolve(t)),
+};
+
 export const fileSaveMock = jest.fn().mockResolvedValue(undefined);
 export const firebaseBucketMock = {
   name: 'food-social-app.appspot.com',
@@ -191,6 +203,8 @@ jest.mock('../src/common/services/storage.service', () => ({
   uploadImage: uploadImageMock,
   isStorageConfigured: isStorageConfiguredMock,
   deleteImage: jest.fn().mockResolvedValue(true),
+  deleteImageByUrl: jest.fn().mockResolvedValue(true),
+  extractPublicIdFromUrl: jest.fn().mockReturnValue('mock-public-id'),
 }));
 
 jest.mock('../src/config/prisma', () => ({
@@ -202,6 +216,7 @@ jest.mock('../src/config/firebase', () => ({
   firebaseBucket: firebaseBucketMock,
   firebaseMessaging: firebaseMessagingMock,
   firebaseDatabase: firebaseDatabaseMock,
+  firebaseRemoteConfig: firebaseRemoteConfigMock,
 }));
 
 beforeEach(() => {
