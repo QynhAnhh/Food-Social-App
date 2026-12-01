@@ -1,14 +1,27 @@
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary, isCloudinaryConfigured } from '../../config/cloudinary';
+import { moderateImageBuffer } from './content-moderation.service';
+import { BadRequestError } from '../errors/app-error';
+import { ErrorCodes } from '../errors/error-codes';
 
 export interface UploadImageOptions {
   folder: string;
   publicId?: string;
   transformation?: any[];
+  skipModeration?: boolean;
 }
 
 export const isStorageConfigured = (): boolean => {
   return isCloudinaryConfigured();
+};
+
+/**
+ * Trích xuất publicId từ một URL ảnh Cloudinary nếu hợp lệ.
+ */
+export const extractPublicIdFromUrl = (url?: string | null): string | null => {
+  if (!url || !url.includes('cloudinary.com')) return null;
+  const match = url.match(/\/upload\/(?:v\d+\/)?([^\.]+)/);
+  return match ? match[1] : null;
 };
 
 /**
@@ -21,6 +34,18 @@ export const uploadImage = async (
 ): Promise<string> => {
   if (!isStorageConfigured()) {
     throw new Error('Cloudinary chưa được cấu hình đầy đủ các biến môi trường.');
+  }
+
+  // Tự động kiểm duyệt an toàn nội dung ảnh bằng AI (nsfwjs)
+  if (!options.skipModeration) {
+    const moderation = await moderateImageBuffer(buffer);
+    if (!moderation.isSafe) {
+      throw new BadRequestError(
+        moderation.reason || 'Hình ảnh vi phạm chính sách nội dung (chứa hình ảnh không phù hợp).',
+        ErrorCodes.CONTENT_VIOLATION,
+        moderation.scores ? [moderation.scores] : []
+      );
+    }
   }
 
   return new Promise((resolve, reject) => {
@@ -60,4 +85,14 @@ export const deleteImage = async (publicId: string): Promise<boolean> => {
   } catch {
     return false;
   }
+};
+
+/**
+ * Xóa ảnh trên Cloudinary trực tiếp từ URL ảnh (tự động trích xuất publicId).
+ */
+export const deleteImageByUrl = async (url?: string | null): Promise<boolean> => {
+  if (!url) return false;
+  const publicId = extractPublicIdFromUrl(url);
+  if (!publicId) return false;
+  return deleteImage(publicId);
 };

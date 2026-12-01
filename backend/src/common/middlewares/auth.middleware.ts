@@ -92,3 +92,18 @@ export const optionalAuthenticate = async (
   }
   return next();
 };
+
+export const requireAdmin = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  if (req.user?.role !== 'ADMIN') {
+    return res.status(403).json({
+      success: false,
+      errorCode: ErrorCodes.FORBIDDEN_RESOURCE,
+      message: 'Bạn không có quyền quản trị viên để thực hiện thao tác này.',
+    });
+  }
+  return next();
+};
