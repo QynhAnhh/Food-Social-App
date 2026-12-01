@@ -17,6 +17,8 @@ import {
 import { searchRouter } from './modules/search/search.routes';
 import { errorHandler } from './common/middlewares/error.middleware';
 import { remoteConfigRouter } from './modules/remote-config/remote-config.routes';
+import { reportsRouter } from './modules/reports/reports.routes';
+import { uploadRouter } from './modules/upload/upload.routes';
 
 export const app = express();
 
@@ -53,6 +55,8 @@ app.use(`${API_PREFIX}/dietary-regimes`, dietaryRegimesRouter);
 app.use(`${API_PREFIX}/ingredients`, ingredientsRouter);
 app.use(`${API_PREFIX}/search`, searchRouter);
 app.use(`${API_PREFIX}/remote-config`, remoteConfigRouter);
+app.use(`${API_PREFIX}/reports`, reportsRouter);
+app.use(`${API_PREFIX}/upload`, uploadRouter);
 
 // ================= 404 HANDLER =================
 
