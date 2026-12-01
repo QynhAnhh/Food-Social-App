@@ -1024,10 +1024,10 @@ async function main() {
       });
     }
 
-    // Reviews & Rating Calculation
+    // Ratings & Comments Calculation
     let totalScore = 0;
     for (const rev of r.reviews) {
-      await prisma.review.upsert({
+      await prisma.recipeRating.upsert({
         where: {
           recipeId_userId: {
             recipeId: recipe.id,
@@ -1036,15 +1036,24 @@ async function main() {
         },
         update: {
           rating: rev.rating,
-          comment: rev.comment,
         },
         create: {
           recipeId: recipe.id,
           userId: rev.userId,
           rating: rev.rating,
-          comment: rev.comment,
         },
       });
+
+      if (rev.comment) {
+        await prisma.recipeComment.create({
+          data: {
+            recipeId: recipe.id,
+            userId: rev.userId,
+            content: rev.comment,
+          },
+        });
+      }
+
       totalScore += rev.rating;
       totalReviewsCount++;
     }
@@ -1061,21 +1070,16 @@ async function main() {
       },
     });
 
-    // Cooksnaps
+    // Comments with images (trước đây là Cooksnaps)
     for (const cs of r.cooksnaps) {
-      const existing = await prisma.cooksnap.findFirst({
-        where: { recipeId: recipe.id, userId: cs.userId },
+      await prisma.recipeComment.create({
+        data: {
+          recipeId: recipe.id,
+          userId: cs.userId,
+          imageUrl: cs.imageUrl,
+          content: cs.caption,
+        },
       });
-      if (!existing) {
-        await prisma.cooksnap.create({
-          data: {
-            recipeId: recipe.id,
-            userId: cs.userId,
-            imageUrl: cs.imageUrl,
-            caption: cs.caption,
-          },
-        });
-      }
       totalCooksnapsCount++;
     }
   }
@@ -1109,7 +1113,7 @@ async function main() {
     {
       recipientId: 'user-uuid-1',
       actorId: 'u-maianh-eatclean-0002',
-      type: 'NEW_REVIEW' as const,
+      type: 'NEW_RATING' as const,
       title: 'Đánh giá mới cho công thức của bạn',
       body: 'Lê Mai Anh đã đánh giá 5⭐ cho món ăn của bạn.',
       data: { recipeId: 'recipe-01-pho-bo-tai-lan' },
@@ -1118,9 +1122,9 @@ async function main() {
     {
       recipientId: 'user-uuid-1',
       actorId: 'u-lanhuong-0005',
-      type: 'NEW_COOKSNAP' as const,
-      title: 'Có ảnh thành phẩm Cooksnap mới!',
-      body: 'Vũ Lan Hương vừa khoe ảnh nấu thành công món ăn của bạn.',
+      type: 'NEW_COMMENT' as const,
+      title: 'Có bình luận mới!',
+      body: 'Vũ Lan Hương vừa bình luận về món ăn của bạn.',
       data: { recipeId: 'recipe-02-bo-sot-tieu-den' },
       isRead: true,
     },
