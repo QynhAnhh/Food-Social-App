@@ -1,197 +1,230 @@
 import { Request, Response } from 'express';
-import { prisma } from '../../config/prisma';
+import { z } from 'zod';
+import { AuthRequest } from '../../common/middlewares/auth.middleware';
+import { ForbiddenError, ErrorCodes } from '../../common/errors';
+import {
+  getCategoriesService,
+  getDietaryRegimesService,
+  getIngredientsService,
+  getIngredientCategoriesService,
+  getIngredientByIdService,
+  createCustomIngredientService,
+  getUnverifiedIngredientsService,
+  verifyIngredientService,
+  createCategoryService,
+  updateCategoryService,
+  deleteCategoryService,
+  createDietaryRegimeService,
+  updateDietaryRegimeService,
+  deleteDietaryRegimeService,
+  updateIngredientService,
+  deleteIngredientService,
+  INGREDIENT_CATEGORIES,
+  CATEGORY_MAP,
+  normalizeCategory,
+} from './master-data.service';
 
-// get /api/v1/categories - lấy toàn bộ danh mục món ăn chuẩn
+export { INGREDIENT_CATEGORIES, CATEGORY_MAP, normalizeCategory };
+
+const createCustomIngredientSchema = z.object({
+  name: z.string().trim().min(2, 'Tên nguyên liệu phải có ít nhất 2 ký tự').max(80, 'Tên nguyên liệu tối đa 80 ký tự'),
+  category: z.string().trim().optional(),
+  standardUnit: z.string().trim().optional(),
+  isAllergenCommon: z.boolean().optional(),
+});
+
+const verifyIngredientSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  category: z.string().trim().optional(),
+  standardUnit: z.string().trim().optional(),
+  isAllergenCommon: z.boolean().optional(),
+});
+
+// GET /api/v1/categories - lấy toàn bộ danh mục món ăn chuẩn
 export const getCategories = async (_req: Request, res: Response) => {
-  const categories = await prisma.category.findMany({
-    orderBy: { id: 'asc' },
-  });
+  const data = await getCategoriesService();
 
   return res.status(200).json({
     success: true,
     message: 'Lấy danh mục thành công',
-    data: categories.map((cat) => ({
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      iconUrl: cat.iconUrl,
-    })),
+    data,
   });
 };
 
-// get /api/v1/dietary-regimes - lấy danh sách các chế độ ăn kiêng tiêu chuẩn
+// GET /api/v1/dietary-regimes - lấy danh sách các chế độ ăn kiêng tiêu chuẩn
 export const getDietaryRegimes = async (_req: Request, res: Response) => {
-  const regimes = await prisma.dietaryRegime.findMany({
-    orderBy: { id: 'asc' },
-  });
+  const data = await getDietaryRegimesService();
 
   return res.status(200).json({
     success: true,
     message: 'Lấy danh sách chế độ ăn thành công',
-    data: regimes.map((r) => ({
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      description: r.description,
-    })),
+    data,
   });
 };
 
-// Danh sách các danh mục nguyên liệu chuẩn (khớp với IngredientCategory trên Android)
-export const INGREDIENT_CATEGORIES = [
-  { key: 'Greens', label: 'Rau', glyph: '🥬' },
-  { key: 'Roots', label: 'Củ', glyph: '🥕' },
-  { key: 'Fruits', label: 'Quả', glyph: '🍅' },
-  { key: 'Meat', label: 'Thịt', glyph: '🥩' },
-  { key: 'Fish', label: 'Cá', glyph: '🐟' },
-  { key: 'Seafood', label: 'Hải sản', glyph: '🦐' },
-  { key: 'Eggs', label: 'Trứng', glyph: '🥚' },
-  { key: 'Dairy', label: 'Sữa', glyph: '🥛' },
-  { key: 'Mushrooms', label: 'Nấm', glyph: '🍄' },
-  { key: 'Beans', label: 'Đậu', glyph: '🫘' },
-  { key: 'Grains', label: 'Ngũ cốc', glyph: '🌾' },
-  { key: 'Seasoning', label: 'Gia vị', glyph: '🧂' },
-  { key: 'Other', label: 'Khác', glyph: '🥣' },
-];
-
-export const CATEGORY_MAP: Record<string, string> = {
-  // English keys
-  greens: 'Greens',
-  roots: 'Roots',
-  fruits: 'Fruits',
-  meat: 'Meat',
-  fish: 'Fish',
-  seafood: 'Seafood',
-  eggs: 'Eggs',
-  dairy: 'Dairy',
-  mushrooms: 'Mushrooms',
-  beans: 'Beans',
-  grains: 'Grains',
-  seasoning: 'Seasoning',
-  other: 'Other',
-
-  // Vietnamese labels
-  rau: 'Greens',
-  cu: 'Roots',
-  'củ': 'Roots',
-  qua: 'Fruits',
-  'quả': 'Fruits',
-  thit: 'Meat',
-  'thịt': 'Meat',
-  ca: 'Fish',
-  'cá': 'Fish',
-  'hai san': 'Seafood',
-  'hải sản': 'Seafood',
-  trung: 'Eggs',
-  'trứng': 'Eggs',
-  sua: 'Dairy',
-  'sữa': 'Dairy',
-  nam: 'Mushrooms',
-  'nấm': 'Mushrooms',
-  dau: 'Beans',
-  'đậu': 'Beans',
-  'ngu coc': 'Grains',
-  'ngũ cốc': 'Grains',
-  'gia vi': 'Seasoning',
-  'gia vị': 'Seasoning',
-  khac: 'Other',
-  'khác': 'Other',
-};
-
-export const normalizeCategory = (input?: string): string | undefined => {
-  if (!input) return undefined;
-  const clean = input.trim().toLowerCase();
-  return CATEGORY_MAP[clean] || input.trim();
-};
-
-// get /api/v1/ingredients - tìm kiếm hoặc tải danh sách nguyên liệu chuẩn từ từ điển
+// GET /api/v1/ingredients - tìm kiếm hoặc tải danh sách nguyên liệu chuẩn từ từ điển
 export const getIngredients = async (req: Request, res: Response) => {
-  const q = String(req.query.q || req.query.query || '').trim();
-  const rawCategory = String(req.query.category || req.query.group || '').trim();
-  const isAllergenCommonParam = req.query.isAllergenCommon;
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
-
-  const where: any = {};
-
-  if (q) {
-    where.name = {
-      contains: q,
-      mode: 'insensitive',
-    };
-  }
-
-  if (rawCategory && rawCategory.toLowerCase() !== 'all' && rawCategory.toLowerCase() !== 'tất cả') {
-    const matched = normalizeCategory(rawCategory);
-    where.category = {
-      equals: matched,
-      mode: 'insensitive',
-    };
-  }
-
-  if (isAllergenCommonParam !== undefined) {
-    where.isAllergenCommon = String(isAllergenCommonParam).toLowerCase() === 'true';
-  }
-
-  const ingredients = await prisma.ingredient.findMany({
-    where,
-    take: limit,
-    orderBy: { id: 'asc' },
+  const data = await getIngredientsService({
+    q: String(req.query.q || req.query.query || '').trim(),
+    category: String(req.query.category || req.query.group || '').trim(),
+    isAllergenCommon: req.query.isAllergenCommon as any,
+    isVerified: req.query.isVerified as any,
+    limit: Number(req.query.limit),
+    sort: String(req.query.sort || req.query.sortBy || '').trim(),
   });
 
   return res.status(200).json({
     success: true,
     message: 'Tìm kiếm nguyên liệu thành công',
-    data: ingredients.map((ing) => ({
-      id: ing.id,
-      name: ing.name,
-      category: ing.category,
-      standardUnit: ing.standardUnit,
-      imageUrl: ing.imageUrl,
-      isAllergenCommon: ing.isAllergenCommon,
-    })),
+    data,
   });
 };
 
-// get /api/v1/ingredients/categories - danh mục các nhóm nguyên liệu chuẩn
+// GET /api/v1/ingredients/categories - danh mục các nhóm nguyên liệu chuẩn
 export const getIngredientCategories = async (_req: Request, res: Response) => {
+  const data = getIngredientCategoriesService();
+
   return res.status(200).json({
     success: true,
     message: 'Lấy danh mục nguyên liệu thành công',
-    data: INGREDIENT_CATEGORIES,
+    data,
   });
 };
 
-// get /api/v1/ingredients/:id - lấy chi tiết 1 nguyên liệu
+// GET /api/v1/ingredients/:id - lấy chi tiết 1 nguyên liệu
 export const getIngredientById = async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (isNaN(id)) {
-    return res.status(400).json({
-      success: false,
-      message: 'ID nguyên liệu không hợp lệ',
-    });
-  }
-
-  const ingredient = await prisma.ingredient.findUnique({
-    where: { id },
-  });
-
-  if (!ingredient) {
-    return res.status(404).json({
-      success: false,
-      message: 'Không tìm thấy nguyên liệu',
-    });
-  }
+  const data = await getIngredientByIdService(req.params.id);
 
   return res.status(200).json({
     success: true,
     message: 'Lấy chi tiết nguyên liệu thành công',
-    data: {
-      id: ingredient.id,
-      name: ingredient.name,
-      category: ingredient.category,
-      standardUnit: ingredient.standardUnit,
-      imageUrl: ingredient.imageUrl,
-      isAllergenCommon: ingredient.isAllergenCommon,
-    },
+    data,
   });
+};
+
+// POST /api/v1/ingredients - Người dùng tự tạo nguyên liệu mới khi từ điển chưa có
+export const createCustomIngredient = async (req: AuthRequest, res: Response) => {
+  const parsed = createCustomIngredientSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: parsed.error.errors[0].message,
+    });
+  }
+
+  const result = await createCustomIngredientService({
+    ...parsed.data,
+    createdBy: req.user!.id,
+  });
+
+  return res.status(result.isNewlyCreated ? 201 : 200).json({
+    success: true,
+    message: result.isNewlyCreated
+      ? 'Thêm nguyên liệu mới thành công (đang chờ duyệt).'
+      : 'Nguyên liệu này đã tồn tại trong hệ thống.',
+    data: result.ingredient,
+  });
+};
+
+// GET /api/v1/ingredients/admin/unverified - ADMIN xem danh sách nguyên liệu do người dùng tạo chờ duyệt
+export const getUnverifiedIngredients = async (req: AuthRequest, res: Response) => {
+  if (req.user?.role !== 'ADMIN') {
+    throw new ForbiddenError(
+      'Chỉ quản trị viên mới có quyền xem danh sách nguyên liệu chờ duyệt.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+    );
+  }
+
+  const data = await getUnverifiedIngredientsService();
+
+  return res.status(200).json({
+    success: true,
+    message: 'Lấy danh sách nguyên liệu chờ duyệt thành công.',
+    data,
+  });
+};
+
+// PATCH /api/v1/ingredients/:id/verify - ADMIN duyệt và chuẩn hóa nguyên liệu
+export const verifyIngredient = async (req: AuthRequest, res: Response) => {
+  if (req.user?.role !== 'ADMIN') {
+    throw new ForbiddenError(
+      'Chỉ quản trị viên mới có quyền duyệt nguyên liệu.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+    );
+  }
+
+  const parsed = verifyIngredientSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: parsed.error.errors[0].message,
+    });
+  }
+
+  const data = await verifyIngredientService(req.params.id, parsed.data);
+
+  return res.status(200).json({
+    success: true,
+    message: 'Duyệt nguyên liệu thành công.',
+    data,
+  });
+};
+
+// ================= ADMIN CRUD CATEGORIES =================
+export const createCategory = async (req: Request, res: Response) => {
+  const { name, slug, iconUrl } = req.body;
+  if (!name?.trim()) {
+    return res.status(400).json({ success: false, message: 'Tên danh mục không được để trống.' });
+  }
+  const data = await createCategoryService({ name, slug, iconUrl });
+  return res.status(201).json({ success: true, message: 'Tạo danh mục thành công.', data });
+};
+
+export const updateCategory = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const data = await updateCategoryService(id, req.body);
+  return res.status(200).json({ success: true, message: 'Cập nhật danh mục thành công.', data });
+};
+
+export const deleteCategory = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  await deleteCategoryService(id);
+  return res.status(200).json({ success: true, message: 'Xóa danh mục thành công.' });
+};
+
+// ================= ADMIN CRUD DIETARY REGIMES =================
+export const createDietaryRegime = async (req: Request, res: Response) => {
+  const { name, slug, description } = req.body;
+  if (!name?.trim()) {
+    return res.status(400).json({ success: false, message: 'Tên chế độ ăn không được để trống.' });
+  }
+  const data = await createDietaryRegimeService({ name, slug, description });
+  return res.status(201).json({ success: true, message: 'Tạo chế độ ăn thành công.', data });
+};
+
+export const updateDietaryRegime = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const data = await updateDietaryRegimeService(id, req.body);
+  return res.status(200).json({ success: true, message: 'Cập nhật chế độ ăn thành công.', data });
+};
+
+export const deleteDietaryRegime = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  await deleteDietaryRegimeService(id);
+  return res.status(200).json({ success: true, message: 'Xóa chế độ ăn thành công.' });
+};
+
+// ================= ADMIN CRUD INGREDIENTS =================
+export const updateIngredient = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const data = await updateIngredientService(id, req.body);
+  return res.status(200).json({ success: true, message: 'Cập nhật nguyên liệu thành công.', data });
+};
+
+export const deleteIngredient = async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  await deleteIngredientService(id);
+  return res.status(200).json({ success: true, message: 'Xóa nguyên liệu thành công.' });
 };

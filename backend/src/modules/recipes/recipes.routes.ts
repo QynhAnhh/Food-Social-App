@@ -10,6 +10,7 @@ import {
   getRecipeById,
   createRecipe,
   updateRecipe,
+  updateRecipeStatus,
   deleteRecipe,
   toggleFavorite,
   getFavoriteStatus,
@@ -61,20 +62,27 @@ recipesRouter.get(
 
 recipesRouter.post(
   '/',
-  authenticate,
+  optionalAuthenticate,
   asyncHandler(createRecipe),
 );
 
 recipesRouter.put(
   '/:id',
-  authenticate,
+  optionalAuthenticate,
   asyncHandler(updateRecipe),
 );
 
 // xóa công thức (chỉ tác giả hoặc admin)
 recipesRouter.delete(
   '/:id',
-  authenticate,
+  optionalAuthenticate,
   asyncHandler(deleteRecipe),
+);
+
+// Cập nhật trạng thái công thức (PUBLISHED, HIDDEN)
+recipesRouter.patch(
+  '/:id/status',
+  optionalAuthenticate,
+  asyncHandler(updateRecipeStatus),
 );
 

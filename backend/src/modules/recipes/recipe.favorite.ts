@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../../config/prisma';
-import { AppError, ErrorCodes } from '../../common/errors';
+import { NotFoundError, ErrorCodes } from '../../common/errors';
 import { syncRecipeFavoritesCount } from '../../common/services/realtime.service';
 
 export interface ToggleFavoriteResult {
@@ -45,6 +45,8 @@ export interface UserFavoriteRecipeItem {
     slug: string;
   }>;
   stats: {
+    ratingsCount?: number;
+    commentsCount?: number;
     reviewsCount: number;
     cooksnapsCount: number;
     favoritesCount: number;
@@ -75,10 +77,9 @@ export async function toggleFavoriteRecipe(
   });
 
   if (!recipe) {
-    throw new AppError(
-      404,
-      ErrorCodes.RECIPE_NOT_FOUND,
+    throw new NotFoundError(
       'Công thức không tồn tại hoặc đã bị xóa.',
+      ErrorCodes.RECIPE_NOT_FOUND,
     );
   }
 
@@ -215,8 +216,8 @@ export async function getUserFavoriteRecipes(
             },
             _count: {
               select: {
-                reviews: true,
-                cooksnaps: true,
+                ratings: true,
+                comments: true,
                 favoritedBy: true,
               },
             },
@@ -243,8 +244,10 @@ export async function getUserFavoriteRecipes(
       category: fav.recipe.category,
       dietaryTags: fav.recipe.dietaryTags.map((dt) => dt.dietaryRegime),
       stats: {
-        reviewsCount: fav.recipe._count.reviews,
-        cooksnapsCount: fav.recipe._count.cooksnaps,
+        ratingsCount: fav.recipe._count.ratings,
+        commentsCount: fav.recipe._count.comments,
+        reviewsCount: fav.recipe._count.ratings,
+        cooksnapsCount: fav.recipe._count.comments,
         favoritesCount: fav.recipe._count.favoritedBy,
       },
       favoritedAt: fav.createdAt,
