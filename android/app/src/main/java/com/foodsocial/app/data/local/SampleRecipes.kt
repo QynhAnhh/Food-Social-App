@@ -15,6 +15,7 @@ internal val sampleRecipes = (listOf(
         stepMedia = mapOf(2 to RecipeStepMedia(timerSeconds = 120)),
         author = "Bếp CookMate",
         rating = "4,5",
+        ratingCount = 2,
         category = RecipeCategory.StirFry,
         difficulty = RecipeDifficulty.Easy,
         minutes = 15,
@@ -37,6 +38,7 @@ internal val sampleRecipes = (listOf(
         title = "Canh trứng cà chua",
         author = "Bếp nhà An",
         rating = "4,7",
+        ratingCount = 10,
         category = RecipeCategory.Soup,
         difficulty = RecipeDifficulty.Easy,
         minutes = 20,
@@ -60,6 +62,7 @@ internal val sampleRecipes = (listOf(
         dietaryRegimes = setOf(DietaryRegime.Vegetarian, DietaryRegime.Vegan),
         author = "Bếp CookMate",
         rating = "4,8",
+        ratingCount = 5,
         category = RecipeCategory.Vegetarian,
         difficulty = RecipeDifficulty.Easy,
         minutes = 25,
@@ -82,6 +85,7 @@ internal val sampleRecipes = (listOf(
         title = "Trứng chiên thịt bằm",
         author = "Góc bếp Minh",
         rating = "4,6",
+        ratingCount = 5,
         category = RecipeCategory.Fried,
         difficulty = RecipeDifficulty.Medium,
         minutes = 35,
@@ -99,4 +103,6 @@ internal val sampleRecipes = (listOf(
             "Lật mặt trứng, chiên đến khi vàng và chín hoàn toàn rồi cắt miếng.",
         ),
     ),
-) + vietnameseRecipes).map { it.copy(image = recipeSamplePhotos[it.id]) }
+) + vietnameseRecipes).mapIndexed { index, recipe ->
+    recipe.copy(image = recipeSamplePhotos[recipe.id], createdAt = 1_735_689_600_000L - index * 86_400_000L)
+}

@@ -20,9 +20,8 @@ internal fun RecipeDetailScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
     onStartCooking: () -> Unit,
-    inDiaryToday: Boolean,
-    onDiary: () -> Unit,
     onShopping: () -> Unit,
+    feedback: @Composable () -> Unit,
 ) {
     RecipeOverview(
         recipe = recipe,
@@ -37,16 +36,10 @@ internal fun RecipeDetailScreen(
             color = MaterialTheme.colorScheme.primary,
             textColor = MaterialTheme.colorScheme.onPrimary,
         )
-        CookMateButton(
-            if (inDiaryToday) "Xem nhật ký" else "Thêm vào nhật ký",
-            onDiary,
-            Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            textColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        )
         OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onShopping, modifier = Modifier.fillMaxWidth()) {
-            Text("Thêm nguyên liệu vào danh sách mua sắm")
+            Text("Thêm nguyên liệu còn thiếu vào Đi chợ")
         }
+        feedback()
     }
 }
 
@@ -59,7 +52,7 @@ internal fun RecipeOverview(
     actions: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RecipeHeader(title, onBack)

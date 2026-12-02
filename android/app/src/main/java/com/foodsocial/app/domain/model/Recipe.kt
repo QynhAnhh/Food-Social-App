@@ -37,7 +37,7 @@ internal data class RecipeIngredient(
 
 internal enum class DietaryRegime(val id: Int, val label: String) {
     EatClean(1, "Eat Clean"),
-    Keto(2, "Keto"),
+    Keto(2, "Keto (Ketogenic)"),
     Vegetarian(3, "Ăn chay"),
     LowCarb(4, "Low-Carb"),
     Vegan(5, "Thuần chay"),
@@ -70,14 +70,19 @@ internal data class Recipe(
     val description: String = "",
     val dietaryRegimes: Set<DietaryRegime> = emptySet(),
     val stepMedia: Map<Int, RecipeStepMedia> = emptyMap(),
+    val ratingCount: Int = 0,
+    val averageRating: Double? = rating?.replace(',', '.')?.toDoubleOrNull(),
+    val createdAt: Long = 0L,
     val catalogCategory: CatalogRecipeCategory = category.defaultCatalogCategory,
+    val thumbnailUrl: String? = null,
+    val localPhotoUri: String? = null,
 ) {
     val kcal: Int? get() = ingredients.mapNotNull { it.kcal }
         .takeIf { it.isNotEmpty() && it.size == ingredients.size }?.sum()
 
     fun matchesQuery(query: String): Boolean {
         val target = searchableText(query.trim())
-        return searchableText(title).contains(target) ||
+        return searchableText(title).contains(target) || searchableText(description).contains(target) ||
             ingredients.any { searchableText(it.name).contains(target) }
     }
 }

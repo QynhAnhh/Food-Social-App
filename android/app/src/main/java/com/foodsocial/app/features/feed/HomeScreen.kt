@@ -14,26 +14,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun HomeScreen(
     displayName: String?,
+    guest: Boolean,
     recipes: List<Recipe>,
     favorites: Set<String>,
-    onOpenFridge: () -> Unit,
     onSearch: () -> Unit,
     onFilter: () -> Unit,
-    onCategories: () -> Unit,
-    onCategory: (RecipeCategory) -> Unit,
     onSection: (HomeRecipeSection, Boolean) -> Unit,
     onOpenRecipe: (Recipe) -> Unit,
     onToggleFavorite: (Recipe) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(1) }
     var loaded by rememberSaveable { mutableStateOf(false) }
-    val following = tab == 0
+    val following = !guest && tab == 0
     val sections = remember(recipes, following) {
         HomeRecipeSection.entries.map { it to it.recipesFrom(recipes, following) }.filter { it.second.isNotEmpty() }
     }
@@ -54,7 +51,7 @@ internal fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CookMateLogo(Modifier.size(40.dp), badge = true)
                     OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onSearch, modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text("Tìm món hoặc nguyên liệu")
+                        Text("Tìm món hoặc người dùng")
                     }
                     TextButton(onClick = onFilter) { Text("Lọc") }
                 }
@@ -63,16 +60,7 @@ internal fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Row {
-                    TextButton(onClick = onCategories) { Text("Danh mục") }
-                    TextButton(onClick = onOpenFridge) { Text("Mở Tủ lạnh") }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RecipeCategory.entries, key = { it.name }) { category ->
-                        SuggestionChip(onClick = { onCategory(category) }, label = { Text(category.label) })
-                    }
-                }
-                PrimaryTabRow(selectedTabIndex = tab) {
+                if (!guest) PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(following, onClick = { tab = 0 }, text = { Text("Đang theo dõi") })
                     Tab(!following, onClick = { tab = 1 }, text = { Text("Đề xuất") })
                 }

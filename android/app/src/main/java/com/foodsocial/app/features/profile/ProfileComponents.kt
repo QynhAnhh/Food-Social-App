@@ -1,7 +1,7 @@
 package com.foodsocial.app.features.profile
 
-import android.net.Uri
 import androidx.compose.foundation.Image
+import com.foodsocial.app.core.media.rememberLocalPhoto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -11,19 +11,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal enum class SampleAvatar(val symbol: String, val label: String) {
     Chef("🍳", "Chảo trứng"),
@@ -70,15 +64,10 @@ internal fun NicknameField(value: String, onChange: (String) -> Unit, error: Str
 }
 
 @Composable
-internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null) {
-    val resolver = LocalContext.current.contentResolver
-    val photo by produceState<ImageBitmap?>(null, avatarUri, resolver) {
-        value = avatarUri?.let {
-            withContext(Dispatchers.IO) { decodeAvatarPhoto(resolver, Uri.parse(it))?.asImageBitmap() }
-        }
-    }
+internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null, size: androidx.compose.ui.unit.Dp = 72.dp) {
+    val photo by rememberLocalPhoto(avatarUri)
     Surface(
-        modifier = Modifier.size(72.dp).semantics {
+        modifier = Modifier.size(size).semantics {
             contentDescription = if (photo == null) "Ảnh đại diện: ${avatar.label}" else "Ảnh đại diện đã chọn"
         },
         shape = CircleShape,

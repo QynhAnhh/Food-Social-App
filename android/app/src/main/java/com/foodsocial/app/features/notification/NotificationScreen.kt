@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -25,10 +24,8 @@ internal fun NotificationScreen(
     onRead: (SampleNotification) -> Unit,
     onOpen: (SampleNotification) -> Unit,
     onReadAll: () -> Unit,
-    onClearRead: () -> Unit,
 ) {
     val timeFormat = remember { SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.forLanguageTag("vi-VN")) }
-    var confirmingClear by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -38,16 +35,10 @@ internal fun NotificationScreen(
         item {
             RecipeHeader("Thông báo", onBack)
             if (notifications.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = onReadAll,
-                        enabled = notifications.any { it.id !in readIds },
-                    ) { Text("Đánh dấu tất cả đã đọc") }
-                    TextButton(
-                        onClick = { confirmingClear = true },
-                        enabled = notifications.any { it.id in readIds },
-                    ) { Text("Xóa đã đọc") }
-                }
+                TextButton(
+                    onClick = onReadAll,
+                    enabled = notifications.any { it.id !in readIds },
+                ) { Text("Đánh dấu tất cả đã đọc") }
             }
         }
         if (notifications.isEmpty()) {
@@ -78,7 +69,6 @@ internal fun NotificationScreen(
                         Text(
                             when (notification.target) {
                                 is NotificationTarget.Recipe -> "Xem công thức ›"
-                                is NotificationTarget.Diary -> "Xem nhật ký ›"
                             },
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelLarge,
@@ -95,17 +85,4 @@ internal fun NotificationScreen(
             }
         }
     }
-
-    if (confirmingClear) AlertDialog(
-        onDismissRequest = { confirmingClear = false },
-        title = { Text("Xóa thông báo đã đọc?") },
-        text = { Text("Thông báo chưa đọc sẽ vẫn có trong danh sách.") },
-        confirmButton = {
-            TextButton(onClick = {
-                confirmingClear = false
-                onClearRead()
-            }) { Text("Xác nhận xóa") }
-        },
-        dismissButton = { TextButton(onClick = { confirmingClear = false }) { Text("Hủy") } },
-    )
 }

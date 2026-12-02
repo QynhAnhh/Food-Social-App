@@ -11,6 +11,7 @@ import com.foodsocial.app.domain.model.RecipeStepMedia
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.toShoppingItem
 import com.foodsocial.app.data.local.sampleIngredients
+import java.net.URI
 
 internal data class StepMediaDraft(val image: Int? = null, val timer: String = "") {
     val seconds: Int? get() = timer.trim().toIntOrNull()?.takeIf { it > 0 }
@@ -24,23 +25,52 @@ internal data class RecipeDraft(
     val servings: String = "",
     val difficulty: RecipeDifficulty = RecipeDifficulty.Easy,
     val image: Int? = null,
+    val thumbnailUrl: String = "",
     val ingredients: List<RecipeIngredient> = emptyList(),
     val steps: List<String> = emptyList(),
     val description: String = "",
     val dietaryRegimes: Set<DietaryRegime> = emptySet(),
     val stepMedia: Map<Int, StepMediaDraft> = emptyMap(),
     val catalogCategory: CatalogRecipeCategory? = null,
+    val localPhotoUri: String? = null,
 ) {
     val isDirty: Boolean get() = this != RecipeDraft()
     val validMinutes: Int? get() = minutes.trim().toIntOrNull()?.takeIf { it in 1..1440 }
     val validServings: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..100 }
-    val validIngredients: Boolean get() = ingredients.isNotEmpty() && ingredients.all {
-        it.name.isNotBlank() && it.toShoppingItem().quantity != null
-    } && ingredients.distinctBy { ingredientKey(it.name) }.size == ingredients.size
+    val validThumbnail: Boolean get() = thumbnailUrl.isBlank() || runCatching {
+        val uri = URI(thumbnailUrl.trim())
+        uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null
+    }.getOrDefault(false)
+    val validIngredients: Boolean get() {
+        val normalized = ingredients.mapNotNull(::normalizeDraftIngredient)
+        return ingredients.isNotEmpty() && normalized.size == ingredients.size &&
+            normalized.distinctBy { it.catalogId }.size == ingredients.size
+    }
     val validSteps: Boolean get() = steps.isNotEmpty() && steps.all(String::isNotBlank) &&
         stepMedia.values.all(StepMediaDraft::isValid)
     val isValid: Boolean get() = title.isNotBlank() && validMinutes != null &&
-        validServings != null && validIngredients && validSteps
+        validServings != null && validThumbnail && validIngredients && validSteps
+
+    companion object {
+        fun fromRecipe(recipe: Recipe) = RecipeDraft(
+            title = recipe.title,
+            category = recipe.category,
+            minutes = recipe.minutes.toString(),
+            servings = recipe.servings.toString(),
+            difficulty = recipe.difficulty,
+            image = recipe.image,
+            thumbnailUrl = recipe.thumbnailUrl.orEmpty(),
+            ingredients = recipe.ingredients,
+            steps = recipe.steps,
+            description = recipe.description,
+            dietaryRegimes = recipe.dietaryRegimes,
+            stepMedia = recipe.stepMedia.mapValues { (_, media) ->
+                StepMediaDraft(media.image, media.timerSeconds?.toString().orEmpty())
+            },
+            catalogCategory = recipe.catalogCategory,
+            localPhotoUri = recipe.localPhotoUri,
+        )
+    }
 
     fun toRecipe(id: String, author: String): Recipe? {
         if (!isValid) return null
@@ -53,16 +83,30 @@ internal data class RecipeDraft(
             difficulty = difficulty,
             image = image,
             author = author,
-            ingredients = ingredients.map { line ->
-                val catalog = sampleIngredients.firstOrNull { ingredientKey(it.name) == ingredientKey(line.name) }
-                RecipeIngredient(catalog?.name ?: line.name.trim(), line.amount.trim(),
-                    catalogId = catalog?.catalogId, note = line.note?.trim()?.ifBlank { null })
-            },
+            thumbnailUrl = thumbnailUrl.trim().ifBlank { null },
+            localPhotoUri = localPhotoUri,
+            ingredients = ingredients.map { checkNotNull(normalizeDraftIngredient(it)) },
             steps = steps.map(String::trim),
             description = description.trim(),
             dietaryRegimes = dietaryRegimes,
             stepMedia = stepMedia.mapValues { (_, media) -> RecipeStepMedia(media.image, media.seconds) },
+            createdAt = System.currentTimeMillis(),
             catalogCategory = catalogCategory ?: category.defaultCatalogCategory,
         )
     }
+}
+
+internal fun normalizeDraftIngredient(line: RecipeIngredient): RecipeIngredient? {
+    val catalog = sampleIngredients.firstOrNull { ingredientKey(it.name) == ingredientKey(line.name) }
+        ?.takeIf { it.catalogId != null } ?: return null
+    val item = line.toShoppingItem()
+    val quantity = item.quantity ?: return null
+    if (item.unit.isNotBlank() && ingredientKey(item.unit) != ingredientKey(catalog.unit)) return null
+    return RecipeIngredient(
+        name = catalog.name,
+        amount = "${quantity.stripTrailingZeros().toPlainString()} ${catalog.unit}",
+        kcal = line.kcal,
+        catalogId = catalog.catalogId,
+        note = line.note?.trim()?.ifBlank { null },
+    )
 }

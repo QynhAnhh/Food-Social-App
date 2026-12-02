@@ -1,6 +1,17 @@
 package com.foodsocial.app.features.recipe_creation
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.foodsocial.app.core.media.LocalPhotoType
+import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.media.storeLocalPhoto
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,7 +31,6 @@ import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
 import com.foodsocial.app.domain.model.defaultCatalogCategory
 import com.foodsocial.app.domain.model.ingredientKey
-import com.foodsocial.app.domain.model.toShoppingItem
 import com.foodsocial.app.data.local.sampleIngredients
 
 @Composable
@@ -30,8 +40,29 @@ internal fun RecipeCreationScreen(
     onChange: (RecipeDraft) -> Unit,
     onBack: () -> Unit,
     onPreview: () -> Unit,
+    editMode: Boolean = false,
 ) {
     var submitted by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latestDraft by rememberUpdatedState(draft)
+    val latestOnChange by rememberUpdatedState(onChange)
+    var photoError by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSavingPhoto by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            isSavingPhoto = true
+            scope.launch {
+                try {
+                    val (localUri, error) = storeLocalPhoto(context, uri, LocalPhotoType.Recipe)
+                    photoError = error
+                    if (localUri != null) latestOnChange(latestDraft.copy(localPhotoUri = localUri, image = null))
+                } finally {
+                    isSavingPhoto = false
+                }
+            }
+        }
+    }
     BackHandler(onBack = onBack)
 
     LazyColumn(
@@ -40,7 +71,7 @@ internal fun RecipeCreationScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("head") {
-            RecipeHeader("Tạo công thức", onBack)
+            RecipeHeader(if (editMode) "Chỉnh sửa công thức" else "Tạo công thức", onBack)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RecipeField("Tên món", draft.title, { onChange(draft.copy(title = it)) },
                     error = "Vui lòng nhập tên món.".takeIf { submitted && draft.title.isBlank() })
@@ -71,13 +102,41 @@ internal fun RecipeCreationScreen(
         }
         item("artwork") {
             Text("Ảnh công thức", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !isSavingPhoto,
+                shape = MaterialTheme.shapes.small,
+            ) { Text(if (draft.localPhotoUri == null) "Chọn ảnh công thức từ thiết bị" else "Đổi ảnh công thức") }
+            if (isSavingPhoto) Text("Đang kiểm tra ảnh…")
+            photoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            val localPhoto by rememberLocalPhoto(draft.localPhotoUri)
+            localPhoto?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = "Xem trước ảnh công thức",
+                    modifier = Modifier.width(160.dp).height(100.dp).clip(MaterialTheme.shapes.medium),
+                    contentScale = ContentScale.Crop,
+                )
+            }
             val images = photoChoices.filter { it.image != null }.distinctBy { it.image }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(draft.image == null, { onChange(draft.copy(image = null)) }, label = { Text("Hình giữ chỗ") })
+                FilterChip(
+                    selected = draft.image == null && draft.localPhotoUri == null,
+                    onClick = {
+                        photoError = null
+                        onChange(draft.copy(image = null, localPhotoUri = null))
+                    },
+                    enabled = !isSavingPhoto,
+                    label = { Text("Hình giữ chỗ") },
+                )
                 images.forEach { example ->
                     FilterChip(
                         draft.image == example.image,
-                        { onChange(draft.copy(image = example.image)) },
+                        {
+                            photoError = null
+                            onChange(draft.copy(image = example.image, localPhotoUri = null))
+                        },
+                        enabled = !isSavingPhoto,
                         label = { Text("Ảnh mẫu: ${example.title}") },
                         shape = MaterialTheme.shapes.small,
                     )
@@ -112,7 +171,7 @@ internal fun RecipeCreationScreen(
                     RecipeField("Nguyên liệu ${index + 1}", ingredient.name, { name ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name))))
                     }, error = when {
-                        submitted && ingredient.name.isBlank() -> "Vui lòng nhập tên nguyên liệu."
+                        submitted && sampleIngredients.none { ingredientKey(it.name) == nameKey } -> "Chọn nguyên liệu từ danh mục."
                         submitted && duplicates -> "Nguyên liệu đã có trong công thức."
                         else -> null
                     })
@@ -127,8 +186,11 @@ internal fun RecipeCreationScreen(
                     }
                     RecipeField("Định lượng ${index + 1}", ingredient.amount, { amount ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(amount = amount))))
-                    }, error = "Nhập lượng dương, ví dụ 100 g hoặc 2 quả."
-                        .takeIf { submitted && ingredient.toShoppingItem().quantity == null })
+                    }, error = "Nhập lượng dương theo đơn vị chuẩn của nguyên liệu."
+                        .takeIf { submitted && nameKey.isNotBlank() && normalizeDraftIngredient(ingredient) == null })
+                    sampleIngredients.firstOrNull { ingredientKey(it.name) == nameKey }?.let { catalog ->
+                        Text("Đơn vị chuẩn: ${catalog.unit}", style = MaterialTheme.typography.bodySmall)
+                    }
                     RecipeField("Ghi chú (tùy chọn)", ingredient.note.orEmpty(), { note ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(note = note))))
                     })
@@ -179,9 +241,10 @@ internal fun RecipeCreationScreen(
                     "Xem trước",
                     {
                         submitted = true
-                        if (draft.isValid) onPreview()
+                        if (!isSavingPhoto && draft.isValid) onPreview()
                     },
                     Modifier.fillMaxWidth(),
+                    enabled = !isSavingPhoto,
                 )
             }
         }

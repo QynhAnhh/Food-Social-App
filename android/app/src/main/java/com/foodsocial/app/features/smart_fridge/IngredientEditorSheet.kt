@@ -12,11 +12,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.CookMateButton
 import com.foodsocial.app.domain.model.Ingredient
-import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.parseShoppingQuantity
-import com.foodsocial.app.domain.model.standardUnit
-import com.foodsocial.app.domain.model.validExpiryDate
+import com.foodsocial.app.domain.model.expiryDay
+import com.foodsocial.app.domain.model.expiryToUtc
 import com.foodsocial.app.data.local.sampleIngredients
 import java.util.UUID
 
@@ -24,26 +23,21 @@ import java.util.UUID
 @Composable
 internal fun IngredientEditorSheet(
     ingredient: Ingredient?,
-    ingredients: List<Ingredient>,
     onSave: (Ingredient) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(ingredient?.name.orEmpty()) }
-    var category by rememberSaveable { mutableStateOf(ingredient?.category ?: IngredientCategory.Greens) }
     var quantity by rememberSaveable { mutableStateOf(ingredient?.quantity?.toPlainString() ?: "1") }
-    var expiry by rememberSaveable { mutableStateOf(ingredient?.expiryDate.orEmpty()) }
+    var expiry by rememberSaveable { mutableStateOf(expiryDay(ingredient?.expiryDate)) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     val normalizedName = ingredientKey(name)
     val catalogItem = sampleIngredients.firstOrNull { ingredientKey(it.name) == normalizedName }
-    val unit = catalogItem?.unit ?: category.standardUnit
+    val target = ingredient ?: catalogItem
+    val unit = target?.unit.orEmpty()
     val parsedQuantity = parseShoppingQuantity(quantity)
-    val expiryValid = expiry.isBlank() || validExpiryDate(expiry.trim())
-    val error = when {
-        name.isBlank() -> "Vui lòng nhập tên nguyên liệu."
-        ingredients.any { it.id != ingredient?.id && ingredientKey(it.name) == normalizedName } ->
-            "Tên nguyên liệu đã có trong tủ lạnh."
-        else -> null
-    }
+    val expiryValue = expiryToUtc(expiry)
+    val expiryValid = expiry.isBlank() || expiryValue != null
+    val error = if (target == null) "Chọn nguyên liệu từ danh mục." else null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -61,29 +55,22 @@ internal fun IngredientEditorSheet(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Tên nguyên liệu") },
+                placeholder = { Text(if (ingredient == null) "Tìm trong danh mục nguyên liệu" else "Tên nguyên liệu trong tủ") },
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                readOnly = ingredient != null,
                 isError = submitted && error != null,
                 supportingText = { if (submitted && error != null) Text(error) },
             )
-            if (normalizedName.isNotEmpty() && catalogItem == null) {
+            if (ingredient == null && normalizedName.isNotEmpty() && catalogItem == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sampleIngredients.filter { ingredientKey(it.name).contains(normalizedName) }.take(5).forEach { option ->
-                        SuggestionChip(onClick = { name = option.name; category = option.category }, label = { Text(option.name) })
+                        SuggestionChip(onClick = { name = option.name }, label = { Text(option.name) })
                     }
                 }
             }
-            if (catalogItem == null) {
-                Text("Danh mục", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IngredientCategory.entries.forEach { option ->
-                        FilterChip(category == option, { category = option }, label = { Text(option.label) })
-                    }
-                }
-            } else {
-                Text(catalogItem.category.label, style = MaterialTheme.typography.bodyMedium)
-            }
+            target?.let { Text(it.category.label, style = MaterialTheme.typography.bodyMedium) }
             OutlinedTextField(
                 value = quantity,
                 onValueChange = { quantity = it },
@@ -109,15 +96,11 @@ internal fun IngredientEditorSheet(
                 label = "Lưu nguyên liệu",
                 onClick = {
                     submitted = true
-                    if (error == null && parsedQuantity != null && expiryValid) {
-                        onSave(Ingredient(
+                    if (target != null && parsedQuantity != null && expiryValid) {
+                        onSave(target.copy(
                             id = ingredient?.id ?: UUID.randomUUID().toString(),
-                            name = catalogItem?.name ?: name.trim(),
-                            category = catalogItem?.category ?: category,
-                            catalogId = catalogItem?.catalogId,
                             quantity = parsedQuantity,
-                            unit = unit,
-                            expiryDate = expiry.trim().ifBlank { null },
+                            expiryDate = expiryValue,
                         ))
                     }
                 },

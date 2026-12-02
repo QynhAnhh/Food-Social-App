@@ -37,7 +37,7 @@ internal fun ShoppingItemEditorSheet(
             Text(if (item == null) "Thêm mục mua sắm" else "Sửa mục mua sắm", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 name, { name = it }, Modifier.fillMaxWidth(),
-                label = { Text("Tên nguyên liệu") }, singleLine = true,
+                label = { Text("Tên nguyên liệu") }, singleLine = true, readOnly = item != null,
                 shape = MaterialTheme.shapes.small,
                 isError = submitted && name.isBlank(),
                 supportingText = { if (submitted && name.isBlank()) Text("Vui lòng nhập tên nguyên liệu.") },
@@ -51,8 +51,8 @@ internal fun ShoppingItemEditorSheet(
                 supportingText = { if (amountError) Text("Nhập số lượng hợp lệ lớn hơn 0.") },
             )
             OutlinedTextField(
-                unit, { unit = it }, Modifier.fillMaxWidth(),
-                label = { Text("Đơn vị hoặc ghi chú") }, singleLine = true,
+                unit, { unit = it.take(30) }, Modifier.fillMaxWidth(),
+                label = { Text("Đơn vị") }, singleLine = true,
                 shape = MaterialTheme.shapes.small,
             )
             CookMateButton(
@@ -60,7 +60,7 @@ internal fun ShoppingItemEditorSheet(
                 {
                     submitted = true
                     if (name.isNotBlank() && (!requiresNumber || quantity != null)) {
-                        val edited = item?.copy(name = name.trim(), quantity = quantity, unit = unit.trim())
+                        val edited = item?.copy(quantity = quantity, unit = unit.trim())
                             ?: ShoppingItem(name.trim(), quantity, unit.trim())
                         onSave(edited)
                     }

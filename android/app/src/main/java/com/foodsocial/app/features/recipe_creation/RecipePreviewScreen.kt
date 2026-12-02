@@ -8,8 +8,8 @@ import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.features.recipe_detail.RecipeOverview
 
 @Composable
-internal fun RecipePreviewScreen(recipe: Recipe, onBack: () -> Unit, onSave: () -> Unit) {
+internal fun RecipePreviewScreen(recipe: Recipe, onBack: () -> Unit, editMode: Boolean = false, onSave: () -> Unit) {
     RecipeOverview(recipe, "Xem trước công thức", onBack) {
-        CookMateButton("Lưu công thức", onSave, Modifier.fillMaxWidth())
+        CookMateButton(if (editMode) "Lưu thay đổi" else "Lưu công thức", onSave, Modifier.fillMaxWidth())
     }
 }

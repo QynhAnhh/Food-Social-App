@@ -4,30 +4,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import com.foodsocial.app.data.local.sampleRecipes
 import com.foodsocial.app.domain.model.*
 import com.foodsocial.app.features.recipe_creation.RecipeDraft
+import com.foodsocial.app.features.recipe_creation.normalizeDraftIngredient
 import java.util.UUID
 
+internal data class RecipeEdit(val recipeId: String, val original: RecipeDraft, val draft: RecipeDraft)
+
 internal class PersonalCookingState : ViewModel() {
+    val interactions = com.foodsocial.app.features.recipe_detail.RecipeInteractions()
     var draft by mutableStateOf(RecipeDraft())
     var recipes by mutableStateOf(emptyList<Recipe>())
         private set
-    var diary by mutableStateOf(exampleDiary())
+    private var recipeOwners by mutableStateOf(emptyMap<String, String?>())
+    var recipeEdit by mutableStateOf<RecipeEdit?>(null)
         private set
     var shopping by mutableStateOf(emptyList<ShoppingItem>())
         private set
-
-    fun addDiary(recipe: Recipe): Boolean {
-        val now = System.currentTimeMillis()
-        if (diary.any { it.recipeId == recipe.id && it.cookedAt >= startOfDiaryDay(now = now) }) return false
-        diary = listOf(FoodDiaryEntry(UUID.randomUUID().toString(), recipe.id, now)) + diary
-        return true
-    }
-
-    fun removeDiary(entry: FoodDiaryEntry) {
-        diary = diary.filterNot { it.id == entry.id }
-    }
 
     fun addShopping(items: List<ShoppingItem>) {
         shopping = items.fold(shopping) { list, item -> list.addShoppingItem(item) }
@@ -35,9 +28,7 @@ internal class PersonalCookingState : ViewModel() {
 
     fun saveShopping(item: ShoppingItem) {
         if (shopping.any { it.id == item.id }) {
-            val existing = shopping.filterNot { it.id == item.id }
-            val merged = existing.addShoppingItem(item)
-            shopping = if (merged.size == shopping.size) shopping.map { if (it.id == item.id) item else it } else merged
+            shopping = shopping.map { if (it.id == item.id) it.copy(quantity = item.quantity, unit = item.unit) else it }
         } else {
             addShopping(listOf(item))
         }
@@ -47,26 +38,84 @@ internal class PersonalCookingState : ViewModel() {
         shopping = shopping.map { if (it.id == item.id) it.copy(purchased = !it.purchased) else it }
     }
 
+    fun clearPurchasedShopping(): Int {
+        val before = shopping.size
+        shopping = shopping.filterNot { it.purchased }
+        return before - shopping.size
+    }
+
     fun removeShopping(item: ShoppingItem) {
         shopping = shopping.filterNot { it.id == item.id }
     }
 
-    fun saveRecipe(author: String): Recipe? {
+    fun saveRecipe(author: String, account: String? = null): Recipe? {
         val recipe = draft.toRecipe("personal-${UUID.randomUUID()}", author) ?: return null
+        recipeOwners = recipeOwners + (recipe.id to account)
         recipes = listOf(recipe) + recipes
         draft = RecipeDraft()
         return recipe
     }
 
+    fun recipesFor(account: String?): List<Recipe> = recipes.filter { recipeOwners[it.id] == account }
+
+    private fun ownedRecipe(id: String, account: String?): Recipe? =
+        if (account != null && recipeOwners[id] == account) recipes.firstOrNull { it.id == id } else null
+
+    fun beginRecipeEdit(id: String, account: String?): Boolean {
+        val recipe = ownedRecipe(id, account) ?: return false
+        val initial = RecipeDraft.fromRecipe(recipe)
+        recipeEdit = RecipeEdit(id, initial, initial)
+        return true
+    }
+
+    fun changeRecipeEdit(draft: RecipeDraft) {
+        recipeEdit = recipeEdit?.copy(draft = draft)
+    }
+
+    fun cancelRecipeEdit() {
+        recipeEdit = null
+    }
+
+    fun previewRecipeEdit(account: String?): Recipe? {
+        val edit = recipeEdit ?: return null
+        val original = ownedRecipe(edit.recipeId, account) ?: return null
+        val updated = edit.draft.toRecipe(original.id, original.author) ?: return null
+        val previousIngredients = original.ingredients.associate { line ->
+            normalizeDraftIngredient(line)?.let { it.catalogId to it.amount } to line.kcal
+        }
+        return updated.copy(
+            createdAt = original.createdAt,
+            followedAuthor = original.followedAuthor,
+            rating = original.rating,
+            ratingCount = original.ratingCount,
+            averageRating = original.averageRating,
+            ingredients = updated.ingredients.map { line ->
+                line.copy(kcal = previousIngredients[line.catalogId to line.amount])
+            },
+        )
+    }
+
+    fun saveRecipeEdit(account: String?): Boolean {
+        val updated = previewRecipeEdit(account) ?: return false
+        recipes = recipes.map { if (it.id == updated.id) updated else it }
+        cancelRecipeEdit()
+        return true
+    }
+
+    fun deleteRecipe(id: String, account: String?): Boolean {
+        if (ownedRecipe(id, account) == null) return false
+        recipes = recipes.filterNot { it.id == id }
+        recipeOwners = recipeOwners - id
+        if (recipeEdit?.recipeId == id) cancelRecipeEdit()
+        interactions.removeRecipe(id)
+        return true
+    }
+
     fun reset() {
-        diary = exampleDiary()
         shopping = emptyList()
         recipes = emptyList()
+        recipeOwners = emptyMap()
+        cancelRecipeEdit()
         draft = RecipeDraft()
     }
 }
-
-private fun exampleDiary(): List<FoodDiaryEntry> =
-    sampleRecipes.firstOrNull { it.id == "braised-pork-eggs" }?.let {
-        listOf(FoodDiaryEntry("sample-diary", it.id, startOfDiaryDay(daysAgo = 10)))
-    }.orEmpty()

@@ -629,7 +629,7 @@ internal val vietnameseRecipes = listOf(
     ),
 )
 
-private fun need(id: String, amount: String) = RecipeIngredient(catalogIngredient(id).name, amount)
+private fun need(id: String, amount: String) = catalogIngredient(id).let { RecipeIngredient(it.name, amount, catalogId = it.catalogId) }
 
 private fun localRecipe(
     id: String,

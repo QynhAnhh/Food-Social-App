@@ -1,6 +1,8 @@
 package com.foodsocial.app.features.profile
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.foodsocial.app.core.media.LocalPhotoType
+import com.foodsocial.app.core.media.storeLocalPhoto
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -9,6 +11,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -38,16 +43,16 @@ internal fun EditProfileScreen(
     var avatarError by rememberSaveable { mutableStateOf<String?>(null) }
     var checkingPhoto by remember { mutableStateOf(false) }
     val photoFeedback = remember { BringIntoViewRequester() }
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
                 checkingPhoto = true
                 try {
-                    val error = avatarPhotoError(resolver, uri)
+                    val (localUri, error) = storeLocalPhoto(context, uri, LocalPhotoType.Avatar)
                     avatarError = error
-                    if (error == null) avatarUri = uri.toString()
+                    if (localUri != null) avatarUri = localUri
                     else photoFeedback.bringIntoView()
                 } finally {
                     checkingPhoto = false
@@ -78,7 +83,20 @@ internal fun EditProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RecipeHeader("Chỉnh sửa hồ sơ", onBack)
-        ProfileAvatar(avatar, avatarUri)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileAvatar(avatar, avatarUri)
+            IconButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !checkingPhoto,
+            ) { Icon(Icons.Rounded.PhotoCamera, "Chọn ảnh đại diện từ thiết bị") }
+        }
+        Text(
+            avatarError ?: if (checkingPhoto) "Đang kiểm tra ảnh…" else "JPG, PNG hoặc WebP · tối đa 5 MB.",
+            modifier = Modifier.bringIntoViewRequester(photoFeedback)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (avatarError == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
         ProfileNameField(name, { name = it }, error.takeIf { submitted }, onDone = save)
         if (!guest) {
             NicknameField(nickname, { nickname = it }, nicknameError.takeIf { submitted }, "3–20 ký tự khi thay đổi nickname.")
@@ -91,18 +109,6 @@ internal fun EditProfileScreen(
                 isError = bioError != null,
                 minLines = 2,
                 shape = MaterialTheme.shapes.small,
-            )
-            OutlinedButton(
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = !checkingPhoto,
-                shape = MaterialTheme.shapes.small,
-            ) { Text(if (checkingPhoto) "Đang kiểm tra ảnh…" else "Chọn ảnh từ thiết bị") }
-            Text(
-                avatarError ?: "JPG, PNG hoặc WebP · tối đa 5 MB · xem trước cục bộ.",
-                modifier = Modifier.bringIntoViewRequester(photoFeedback)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                color = if (avatarError == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
             )
         }
         Text("Ảnh đại diện mẫu", style = MaterialTheme.typography.titleMedium)

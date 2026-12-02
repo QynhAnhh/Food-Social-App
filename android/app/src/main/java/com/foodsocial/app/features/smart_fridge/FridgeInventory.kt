@@ -17,13 +17,15 @@ internal data class FridgeInventory(
         selectedIds = if (ingredient.id in selectedIds) selectedIds - ingredient.id else selectedIds + ingredient.id,
     )
 
-    fun upsert(ingredient: Ingredient): FridgeInventory = copy(
-        ingredients = if (ingredients.any { it.id == ingredient.id }) {
-            ingredients.map { if (it.id == ingredient.id) ingredient else it }
-        } else {
-            ingredients + ingredient
-        },
-    )
+    fun upsert(ingredient: Ingredient): FridgeInventory {
+        val existing = ingredients.firstOrNull { it.id == ingredient.id }
+            ?: ingredient.catalogId?.let { id -> ingredients.firstOrNull { it.catalogId == id } }
+        return if (existing == null) copy(ingredients = ingredients + ingredient) else copy(
+            ingredients = ingredients.map { if (it.id == existing.id) existing.copy(
+                quantity = ingredient.quantity, expiryDate = ingredient.expiryDate,
+            ) else it },
+        )
+    }
 
     fun remove(ingredient: Ingredient): FridgeInventory = copy(
         ingredients = ingredients.filterNot { it.id == ingredient.id },

@@ -43,6 +43,11 @@ internal fun validExpiryDate(value: String): Boolean {
     return runCatching { format.parse(value)?.let(format::format) == value }.getOrDefault(false)
 }
 
+internal fun expiryToUtc(date: String): String? =
+    date.trim().takeIf(::validExpiryDate)?.let { "${it}T00:00:00Z" }
+
+internal fun expiryDay(value: String?): String = value.orEmpty().substringBefore('T')
+
 internal fun ingredientKey(name: String): String =
     searchableText(name.trim()).replace(Regex("\\s+"), " ")
 
@@ -53,24 +58,27 @@ internal data class RecipeMatch(
     val partial: List<String> = emptyList(),
 ) {
     val total: Int get() = available.size + partial.size + missing.size
-    val coverage: Double get() = if (total == 0) 0.0 else available.size.toDouble() / total
+    val coverage: Double get() = if (total == 0) 0.0 else (available.size + partial.size).toDouble() / total
 }
 
 internal fun recommendRecipes(
     recipes: List<Recipe>,
     selected: List<Ingredient>,
     excludedNames: Set<String> = emptySet(),
+    excludedIds: Set<Int> = emptySet(),
 ): List<RecipeMatch> {
     val inventory = selected.associateBy { ingredientKey(it.name) }
     return recipes.mapNotNull { recipe ->
         val requirements = recipe.ingredients.flatMap { line -> line.fridgeNames.map { it to line } }
             .distinctBy { ingredientKey(it.first) }
-        if (requirements.any { ingredientKey(it.first) in excludedNames }) return@mapNotNull null
+        if (requirements.any { (name, line) ->
+            line.catalogId?.let { it in excludedIds } ?: (ingredientKey(name) in excludedNames)
+        }) return@mapNotNull null
         val available = mutableListOf<String>()
         val partial = mutableListOf<String>()
         val missing = mutableListOf<String>()
         for ((name, line) in requirements) {
-            val owned = inventory[ingredientKey(name)]
+            val owned = stockForIngredient(selected, line.catalogId, name, inventory)
             val amount = line.toShoppingItem()
             when {
                 owned == null -> missing += name
@@ -84,8 +92,17 @@ internal fun recommendRecipes(
         if (available.isEmpty() && partial.isEmpty()) null else RecipeMatch(recipe, available, missing, partial)
     }.sortedWith(
         compareByDescending<RecipeMatch> { it.coverage }
-            .thenByDescending { it.available.size }
-            .thenByDescending { it.partial.size }
-            .thenBy { it.recipe.minutes },
+            .thenBy { it.missing.size }
+            .thenByDescending { it.recipe.averageRating },
     )
+}
+
+internal fun stockForIngredient(
+    inventory: List<Ingredient>,
+    catalogId: Int?,
+    name: String,
+    byName: Map<String, Ingredient> = inventory.associateBy { ingredientKey(it.name) },
+): Ingredient? {
+    if (catalogId != null) inventory.firstOrNull { it.catalogId == catalogId }?.let { return it }
+    return byName[ingredientKey(name)]?.takeIf { catalogId == null || it.catalogId == null }
 }

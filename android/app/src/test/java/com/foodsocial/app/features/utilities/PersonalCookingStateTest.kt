@@ -20,8 +20,9 @@ class PersonalCookingStateTest {
         assertTrue(state.draft.isDirty)
         state.draft = state.draft.copy(
             minutes = "15",
+            thumbnailUrl = "https://example.com/recipe.jpg",
             servings = "2",
-            ingredients = listOf(RecipeIngredient(" Trứng ", " 2 quả ")),
+            ingredients = listOf(RecipeIngredient(" Trứng gà ", " 2 quả ")),
             steps = listOf(" Luộc "),
         )
         val recipe = requireNotNull(state.saveRecipe("Bếp mẫu"))
@@ -29,6 +30,67 @@ class PersonalCookingStateTest {
         assertEquals(listOf("Luộc"), recipe.steps)
         assertEquals(listOf(recipe), state.recipes)
         assertFalse(state.draft.isDirty)
+    }
+
+    @Test
+    fun onlySignedInOwnerCanEditOrDeleteAndAnUpdateKeepsOneRecipe() {
+        val state = PersonalCookingState()
+        val ownedDraft = RecipeDraft(
+            title = "Món của tôi", minutes = "15", servings = "2",
+            ingredients = listOf(RecipeIngredient("Trứng gà", "2 quả", kcal = 100)),
+            steps = listOf("Luộc"),
+        )
+        state.draft = ownedDraft
+        val original = requireNotNull(state.saveRecipe("Tên hiển thị", "owner"))
+        state.draft = ownedDraft.copy(title = "Nháp tạo riêng")
+        assertFalse(state.beginRecipeEdit(original.id, null))
+        assertFalse(state.beginRecipeEdit(original.id, "another"))
+        assertFalse(state.deleteRecipe(original.id, "another"))
+        assertFalse(state.beginRecipeEdit(sampleRecipes.first().id, "owner"))
+        assertTrue(state.recipesFor("another").isEmpty())
+        assertTrue(state.beginRecipeEdit(original.id, "owner"))
+
+        val edit = requireNotNull(state.recipeEdit)
+        val invalid = edit.draft.copy(title = "")
+        state.changeRecipeEdit(invalid)
+        assertFalse(state.saveRecipeEdit("owner"))
+        assertEquals(invalid, state.recipeEdit?.draft)
+        assertEquals(original, state.recipes.single())
+
+        state.changeRecipeEdit(edit.draft.copy(title = "Món đã sửa", minutes = "21"))
+        assertFalse(state.saveRecipeEdit("another"))
+        assertNotNull(state.recipeEdit)
+        assertTrue(state.saveRecipeEdit("owner"))
+        assertNull(state.recipeEdit)
+        val updated = state.recipes.single()
+        assertEquals(original.id, updated.id)
+        assertEquals(original.createdAt, updated.createdAt)
+        assertEquals("Món đã sửa", updated.title)
+        assertEquals(21, updated.minutes)
+        assertEquals(100, updated.kcal)
+        assertEquals("Nháp tạo riêng", state.draft.title)
+        assertFalse(state.deleteRecipe(original.id, null))
+        assertTrue(state.deleteRecipe(original.id, "owner"))
+        assertTrue(state.recipes.isEmpty())
+        assertFalse(state.deleteRecipe(original.id, "owner"))
+
+        state.draft = ownedDraft
+        val guestRecipe = requireNotNull(state.saveRecipe("Khách"))
+        assertEquals(listOf(guestRecipe), state.recipesFor(null))
+        assertFalse(state.beginRecipeEdit(guestRecipe.id, null))
+        assertFalse(state.deleteRecipe(guestRecipe.id, null))
+    }
+
+    @Test
+    fun clearingPurchasedItemsLeavesEveryUncheckedItem() {
+        val state = PersonalCookingState()
+        val bought = ShoppingItem("Trứng", BigDecimal.ONE, "quả", purchased = true)
+        val bought2 = ShoppingItem("Cà chua", BigDecimal.ONE, "quả", purchased = true)
+        val unchecked = ShoppingItem("Gạo", BigDecimal(100), "g")
+        state.addShopping(listOf(bought, bought2, unchecked))
+        assertEquals(2, state.clearPurchasedShopping())
+        assertEquals(listOf(unchecked), state.shopping)
+        assertEquals(0, state.clearPurchasedShopping())
     }
 
     @Test
@@ -46,23 +108,12 @@ class PersonalCookingStateTest {
         assertTrue(state.shopping.isEmpty())
     }
 
-    @Test
-    fun diaryRejectsDuplicateForTodayAndAllowsAddingAgainAfterRemoval() {
-        val state = PersonalCookingState()
-        val recipe = sampleRecipes.first()
-        assertTrue(state.addDiary(recipe))
-        assertFalse(state.addDiary(recipe))
-        state.removeDiary(state.diary.first())
-        assertTrue(state.addDiary(recipe))
-        state.reset()
-        assertTrue(state.diary.none { it.id != "sample-diary" })
-    }
 
     @Test
     fun fridgeUpdatesSelectedItemAndClearsSelectionWhenRemoved() {
-        val ingredient = Ingredient("sample", "Cá", IngredientCategory.Fish)
-        val edited = ingredient.copy(name = "Cá thu")
-        val inventory = FridgeInventory().upsert(ingredient).toggle(ingredient).upsert(edited)
+        val ingredient = Ingredient("sample", "Cá", IngredientCategory.Fish, catalogId = 2)
+        val edited = ingredient.copy(quantity = BigDecimal(2))
+        val inventory = FridgeInventory().upsert(ingredient).toggle(ingredient).upsert(edited.copy(id = "other", name = "Cá thu"))
         assertEquals(listOf(edited), inventory.ingredients)
         assertEquals(listOf(edited), inventory.selected)
         val removed = inventory.remove(edited)

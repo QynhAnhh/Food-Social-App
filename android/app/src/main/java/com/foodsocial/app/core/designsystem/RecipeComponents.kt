@@ -10,6 +10,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import com.foodsocial.app.core.media.rememberLocalPhoto
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,16 @@ internal fun RecipeHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 internal fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
+    val localPhoto by rememberLocalPhoto(recipe.localPhotoUri)
+    localPhoto?.let { photo ->
+        Image(
+            bitmap = photo,
+            contentDescription = "Ảnh ${recipe.title}",
+            modifier = modifier.clip(MaterialTheme.shapes.medium),
+            contentScale = ContentScale.Crop,
+        )
+        return
+    }
     val artwork = recipe.image
     if (artwork == null) {
         SamplePhotoPlaceholder("🍽", "Chưa có ảnh món ăn", modifier)
@@ -94,6 +106,7 @@ internal fun RecipeGrid(
     onToggleFavorite: (Recipe) -> Unit,
     header: LazyGridScope.() -> Unit,
     empty: @Composable () -> Unit,
+    actions: (@Composable (Recipe) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
@@ -107,7 +120,8 @@ internal fun RecipeGrid(
             item(span = { GridItemSpan(maxLineSpan) }) { empty() }
         }
         items(recipes, key = { it.id }) { recipe ->
-            RecipeCard(recipe, recipe.id in favorites, { onOpen(recipe) }, { onToggleFavorite(recipe) })
+            RecipeCard(recipe, recipe.id in favorites, { onOpen(recipe) }, { onToggleFavorite(recipe) },
+                actions = { actions?.invoke(recipe) })
         }
     }
 }
@@ -119,6 +133,7 @@ internal fun RecipeCard(
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit = {},
 ) {
     Card(
         onClick = onOpen,
@@ -141,6 +156,7 @@ internal fun RecipeCard(
                 )
                 FavoriteButton(recipe, saved, onToggleFavorite)
             }
+            actions()
         }
     }
 }

@@ -75,7 +75,7 @@ internal fun SmartFridgeScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("Tìm nguyên liệu") },
+                        placeholder = { Text("Tìm kiếm nguyên liệu...") },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,

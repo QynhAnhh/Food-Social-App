@@ -22,9 +22,12 @@ internal fun ShoppingListScreen(
     onSave: (ShoppingItem) -> Unit,
     onToggle: (ShoppingItem) -> Unit,
     onRemove: (ShoppingItem) -> Unit,
+    onClearPurchased: () -> Unit,
 ) {
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val purchasedCount = shopping.count { it.purchased }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -38,7 +41,10 @@ internal fun ShoppingListScreen(
             RecipeEmpty("Danh sách mua sắm đang trống", "Thêm một mục hoặc lấy nguyên liệu từ công thức và Tủ lạnh.")
         } else {
             item {
-                Text("Đã mua ${shopping.count { it.purchased }}/${shopping.size} mục", style = MaterialTheme.typography.labelLarge)
+                Text("Đã mua $purchasedCount/${shopping.size} mục", style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { confirmClear = true }, enabled = purchasedCount > 0) {
+                    Text("Xóa các mục đã mua")
+                }
             }
         }
 
@@ -87,6 +93,22 @@ internal fun ShoppingListScreen(
                 onDismiss = { editId = null },
             )
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            shape = MaterialTheme.shapes.medium,
+            title = { Text("Xóa các mục đã mua?") },
+            text = { Text("Xóa $purchasedCount mục đã mua khỏi danh sách trên thiết bị.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClearPurchased()
+                }, enabled = purchasedCount > 0) { Text("Xác nhận xóa") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Hủy") } },
+        )
     }
 
     shopping.firstOrNull { it.id == deleteId }?.let { item ->

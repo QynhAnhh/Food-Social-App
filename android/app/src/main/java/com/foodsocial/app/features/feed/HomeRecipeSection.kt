@@ -11,7 +11,9 @@ internal enum class HomeRecipeSection(val title: String) {
     Discover("Khám phá thêm");
 
     fun recipesFrom(recipes: List<Recipe>, following: Boolean): List<Recipe> {
-        val feed = if (following) recipes.filter { it.followedAuthor } else recipes
+        val feed = if (following) {
+            recipes.filter { it.followedAuthor }.ifEmpty { recipes }.sortedByDescending { it.createdAt }
+        } else recipes
         return when (this) {
             Recommended -> feed
             Popular -> feed.filter { it.id in popularIds }

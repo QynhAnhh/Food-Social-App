@@ -20,7 +20,7 @@ class RecipeAndFridgeTest {
         val tomato = sampleIngredients.first { it.name == "Cà chua" }
         val partialRecipe = recipe.copy(ingredients = listOf(RecipeIngredient("Cà chua", "2 quả")))
         val partial = recommendRecipes(listOf(partialRecipe), listOf(tomato)).single()
-        assertEquals(0.0, partial.coverage, 0.0)
+        assertEquals(1.0, partial.coverage, 0.0)
         assertEquals(listOf("Cà chua (thiếu 1 quả)"), partial.partial)
         val enough = recommendRecipes(listOf(partialRecipe), listOf(tomato.copy(quantity = BigDecimal(2)))).single()
         assertEquals(1.0, enough.coverage, 0.0)
@@ -34,8 +34,24 @@ class RecipeAndFridgeTest {
     }
 
     @Test
+    fun shoppingFromRecipeSubtractsMatchingStockAndFlagsUncertainUnits() {
+        val tomato = sampleIngredients.first { it.name == "Cà chua" }
+        val dish = recipe.copy(ingredients = listOf(RecipeIngredient("Cà chua", "2 quả", catalogId = tomato.catalogId)))
+        val stock = tomato.copy(name = "Tên hiển thị khác")
+        val plan = planRecipeShopping(dish, listOf(stock))
+        assertEquals(0, plan.uncheckedCount)
+        assertEquals(0, BigDecimal.ONE.compareTo(plan.items.single().quantity))
+        assertTrue(planRecipeShopping(dish, listOf(stock.copy(quantity = BigDecimal(2)))).items.isEmpty())
+        val uncertain = planRecipeShopping(dish, listOf(stock.copy(unit = "g")))
+        assertTrue(uncertain.items.isEmpty())
+        assertEquals(1, uncertain.uncheckedCount)
+    }
+
+    @Test
     fun expiryUsesStrictCalendarDate() {
         assertTrue(validExpiryDate("2028-02-29"))
+        assertEquals("2028-02-29T00:00:00Z", expiryToUtc("2028-02-29"))
+        assertEquals("2028-02-29", expiryDay("2028-02-29T00:00:00Z"))
         assertFalse(validExpiryDate("2026-02-29"))
         assertFalse(validExpiryDate("2026-2-09"))
         assertFalse(validExpiryDate("2026-02-09extra"))
@@ -45,6 +61,7 @@ class RecipeAndFridgeTest {
     fun recipeDraftValidatesDuplicatesAndStepDurationAndMapsCatalog() {
         val draft = RecipeDraft(
             title = "Món thử",
+            thumbnailUrl = "https://example.com/recipe.jpg",
             minutes = "20",
             servings = "2",
             ingredients = listOf(RecipeIngredient("Ca chua", "2 quả", note = "Thái nhỏ")),
@@ -55,11 +72,38 @@ class RecipeAndFridgeTest {
         assertFalse(draft.copy(stepMedia = mapOf(0 to StepMediaDraft(timer = "0"))).isValid)
         assertFalse(draft.copy(ingredients = draft.ingredients + RecipeIngredient("Cà chua", "1 quả")).isValid)
         assertFalse(draft.copy(ingredients = listOf(RecipeIngredient("Cà chua", "0 quả"))).isValid)
+        assertFalse(draft.copy(thumbnailUrl = "file:///recipe.jpg").isValid)
+        assertFalse(draft.copy(ingredients = listOf(RecipeIngredient("Tên tự do", "2 quả"))).isValid)
+        assertFalse(draft.copy(ingredients = listOf(RecipeIngredient("Cà chua", "50 g"))).isValid)
+        val noPhoto = requireNotNull(draft.copy(thumbnailUrl = "").toRecipe("local", "Bếp thử"))
+        assertNull(noPhoto.thumbnailUrl)
+        val selectedUri = "file:///local/recipe-photo.image"
+        val localPhoto = requireNotNull(draft.copy(thumbnailUrl = "", localPhotoUri = selectedUri)
+            .toRecipe("local-photo", "Bếp thử"))
+        assertEquals(selectedUri, localPhoto.localPhotoUri)
+        assertNull(localPhoto.thumbnailUrl)
         val saved = requireNotNull(draft.toRecipe("mock", "Bếp thử"))
         assertNotNull(saved.ingredients.single().catalogId)
+        assertEquals("https://example.com/recipe.jpg", saved.thumbnailUrl)
         assertEquals("Thái nhỏ", saved.ingredients.single().note)
         assertEquals(15, saved.stepMedia[0]?.timerSeconds)
         assertEquals(CatalogRecipeCategory.Bakery, saved.catalogCategory)
+    }
+
+    @Test
+    fun allergyFilterDefaultsToProfileAndHonorsExplicitChoices() {
+        val allergenId = 27
+        val dish = recipe.copy(ingredients = listOf(RecipeIngredient("Alias", "1", catalogId = allergenId)))
+        val defaults = RecipeFilters()
+        val offPreset = defaults.copy(excludeAllergies = false)
+        val onPreset = defaults.copy(excludeAllergies = true)
+        assertFalse(defaults.avoidsAllergies(false))
+        assertTrue(defaults.avoidsAllergies(true))
+        assertTrue(filterRecipes(listOf(dish), "", defaults, emptySet(), setOf(allergenId)).isEmpty())
+        assertEquals(listOf(dish), filterRecipes(listOf(dish), "", offPreset, emptySet(), setOf(allergenId)))
+        assertTrue(filterRecipes(listOf(dish), "", onPreset, emptySet(), setOf(allergenId)).isEmpty())
+        assertEquals(listOf(dish), filterRecipes(listOf(dish), "", onPreset, emptySet()))
+        assertNull(defaults.excludeAllergies)
     }
 
     @Test
@@ -67,6 +111,9 @@ class RecipeAndFridgeTest {
         val tofu = sampleRecipes.first { it.id == "tomato-tofu" }
         val input = listOf(recipe, tofu)
         val filters = RecipeFilters(maxMinutes = 30, minRating = 4.0, sort = RecipeSort.Rating)
+        assertEquals(listOf(recipe), filterRecipes(input, "hanh la va gia vi", RecipeFilters(), emptySet()))
+        assertTrue(filterRecipes(input, "hanh la va gia vi", filters, emptySet()).isEmpty())
+        assertEquals(listOf(tofu), filterRecipes(input, "", filters, setOf(ingredientKey("Trứng gà"))))
         assertEquals(listOf(tofu, recipe), filterRecipes(input, "ca chua", filters, emptySet()))
         assertEquals(listOf(tofu), filterRecipes(input, "", filters.copy(dietaryIds = listOf(DietaryRegime.Vegan.id)), emptySet()))
         assertEquals(listOf(tofu), filterRecipes(input, "", filters.copy(excludeAllergies = true), setOf(ingredientKey("Trứng gà"))))
