@@ -38,12 +38,14 @@ internal fun ShoppingItemEditorSheet(
             OutlinedTextField(
                 name, { name = it }, Modifier.fillMaxWidth(),
                 label = { Text("Tên nguyên liệu") }, singleLine = true,
+                shape = MaterialTheme.shapes.small,
                 isError = submitted && name.isBlank(),
                 supportingText = { if (submitted && name.isBlank()) Text("Vui lòng nhập tên nguyên liệu.") },
             )
             OutlinedTextField(
                 amount, { amount = it }, Modifier.fillMaxWidth(),
                 label = { Text("Số lượng") }, singleLine = true,
+                shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = amountError,
                 supportingText = { if (amountError) Text("Nhập số lượng hợp lệ lớn hơn 0.") },
@@ -51,6 +53,7 @@ internal fun ShoppingItemEditorSheet(
             OutlinedTextField(
                 unit, { unit = it }, Modifier.fillMaxWidth(),
                 label = { Text("Đơn vị hoặc ghi chú") }, singleLine = true,
+                shape = MaterialTheme.shapes.small,
             )
             CookMateButton(
                 "Lưu mục mua sắm",

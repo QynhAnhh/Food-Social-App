@@ -4,11 +4,15 @@ import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.RecipeDifficulty
 import com.foodsocial.app.domain.model.RecipeIngredient
+import com.foodsocial.app.domain.model.DietaryRegime
+import com.foodsocial.app.domain.model.RecipeStepMedia
 
 internal val sampleRecipes = (listOf(
     Recipe(
         id = "tomato-eggs",
         title = "Trứng xào cà chua",
+        description = "Trứng mềm xào với sốt cà chua, dùng nóng cùng cơm.",
+        stepMedia = mapOf(2 to RecipeStepMedia(timerSeconds = 120)),
         author = "Bếp CookMate",
         rating = "4,5",
         category = RecipeCategory.StirFry,
@@ -52,6 +56,8 @@ internal val sampleRecipes = (listOf(
     Recipe(
         id = "tomato-tofu",
         title = "Đậu hũ sốt cà chua",
+        description = "Đậu hũ áp chảo nấu cùng sốt cà chua và hành lá.",
+        dietaryRegimes = setOf(DietaryRegime.Vegetarian, DietaryRegime.Vegan),
         author = "Bếp CookMate",
         rating = "4,8",
         category = RecipeCategory.Vegetarian,

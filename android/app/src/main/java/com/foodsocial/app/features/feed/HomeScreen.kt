@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.foodsocial.app.R
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeCategory
@@ -53,8 +52,8 @@ internal fun HomeScreen(
         item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CookMateArtwork(R.drawable.cookmate_logo, Modifier.size(36.dp))
-                    OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                    CookMateLogo(Modifier.size(40.dp), badge = true)
+                    OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onSearch, modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                         Text("Tìm món hoặc nguyên liệu")
                     }
                     TextButton(onClick = onFilter) { Text("Lọc") }

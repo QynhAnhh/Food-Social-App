@@ -17,6 +17,10 @@ internal fun ProfileScreen(
     displayName: String,
     guest: Boolean,
     avatar: SampleAvatar,
+    avatarUri: String?,
+    nickname: String?,
+    bio: String?,
+    allergyCount: Int,
     favoriteCount: Int,
     recipeCount: Int,
     unreadCount: Int,
@@ -25,12 +29,13 @@ internal fun ProfileScreen(
     onFavorites: () -> Unit,
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
+    onAllergies: () -> Unit,
     onLogin: () -> Unit,
 ) {
     var showingCredits by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Hồ sơ", style = MaterialTheme.typography.headlineSmall)
         Surface(
@@ -41,13 +46,15 @@ internal fun ProfileScreen(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProfileAvatar(avatar)
+                    ProfileAvatar(avatar, avatarUri)
                     Column(Modifier.weight(1f)) {
                         Text(displayName, style = MaterialTheme.typography.titleLarge)
+                        nickname?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium) }
                         Text(if (guest) "Phiên khách" else "Tài khoản mẫu", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                OutlinedButton(onClick = onEdit) { Text("Chỉnh sửa hồ sơ") }
+                bio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onEdit) { Text("Chỉnh sửa hồ sơ") }
             }
         }
         Column {
@@ -57,9 +64,13 @@ internal fun ProfileScreen(
             HorizontalDivider()
             ProfileLink("Thông báo", if (unreadCount == 0) "Đã đọc tất cả" else "$unreadCount chưa đọc", onNotifications)
             HorizontalDivider()
+            if (!guest) {
+                ProfileLink("Dị ứng thực phẩm", "$allergyCount nguyên liệu đã chọn", onAllergies)
+                HorizontalDivider()
+            }
             ProfileLink("Cài đặt", "Giao diện và phiên sử dụng", onSettings)
         }
-        if (guest) OutlinedButton(onClick = onLogin) { Text("Đăng nhập mẫu") }
+        if (guest) OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onLogin) { Text("Đăng nhập mẫu") }
         TextButton(onClick = { showingCredits = true }) { Text("Nguồn ảnh mẫu") }
     }
     if (showingCredits) SamplePhotoCredits(onDismiss = { showingCredits = false })

@@ -3,6 +3,11 @@ package com.foodsocial.app.core.designsystem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,8 +28,10 @@ internal fun RecipeHeader(title: String, onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TextButton(onClick = onBack) { Text("‹ Quay lại") }
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", Modifier.size(24.dp))
+        }
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
     }
 }
 
@@ -51,7 +58,11 @@ internal fun SamplePhotoPlaceholder(symbol: String, label: String, modifier: Mod
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(symbol, style = MaterialTheme.typography.headlineSmall)
+            if (symbol == "🍽") {
+                Icon(Icons.Rounded.Restaurant, null, Modifier.size(24.dp))
+            } else {
+                Text(symbol, style = MaterialTheme.typography.headlineSmall)
+            }
         }
     }
 }
@@ -66,10 +77,11 @@ internal fun FavoriteButton(recipe: Recipe, saved: Boolean, onToggle: () -> Unit
             selected = saved
         },
     ) {
-        Text(
-            if (saved) "♥" else "♡",
-            color = if (saved) BrandRed else MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.headlineSmall,
+        Icon(
+            if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -116,7 +128,7 @@ internal fun RecipeCard(
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(1.35f))
             Text(recipe.title, style = MaterialTheme.typography.titleSmall)
-            Text(recipe.author, style = MaterialTheme.typography.bodySmall)
+            Text(recipe.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val rating = recipe.rating?.let { "★ $it · " }.orEmpty()
             Text("$rating${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
             Text("Độ khó: ${recipe.difficulty.label}", style = MaterialTheme.typography.bodySmall)
@@ -136,10 +148,10 @@ internal fun RecipeCard(
 @Composable
 internal fun RecipeEmpty(title: String, message: String) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(message, style = MaterialTheme.typography.bodyMedium)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

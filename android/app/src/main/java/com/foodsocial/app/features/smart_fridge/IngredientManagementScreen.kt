@@ -31,7 +31,7 @@ internal fun IngredientManagementScreen(
     ) {
         item {
             RecipeHeader("Quản lý nguyên liệu", onBack)
-            Button(onClick = { editingId = "" }) { Text("Thêm nguyên liệu") }
+            Button(shape = MaterialTheme.shapes.small, onClick = { editingId = "" }) { Text("Thêm nguyên liệu") }
         }
         if (ingredients.isEmpty()) {
             item { RecipeEmpty("Chưa có nguyên liệu", "Thêm nguyên liệu đầu tiên cho tủ lạnh của bạn.") }
@@ -41,6 +41,11 @@ internal fun IngredientManagementScreen(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(ingredient.name, style = MaterialTheme.typography.titleMedium)
                     Text(ingredient.category.label, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${ingredient.quantity.stripTrailingZeros().toPlainString()} ${ingredient.unit}" +
+                            (ingredient.expiryDate?.let { " · Hạn $it" } ?: ""),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Row {
                         TextButton(
                             onClick = { editingId = ingredient.id },

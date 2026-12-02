@@ -7,11 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.Recipe
+import java.util.Locale
 
 @Composable
 internal fun RecipeDetailScreen(
@@ -34,17 +34,17 @@ internal fun RecipeDetailScreen(
             "Bắt đầu nấu",
             onStartCooking,
             Modifier.fillMaxWidth(),
-            color = Color(0xFF3DD759),
-            textColor = Color.Black,
+            color = MaterialTheme.colorScheme.primary,
+            textColor = MaterialTheme.colorScheme.onPrimary,
         )
         CookMateButton(
             if (inDiaryToday) "Xem nhật ký" else "Thêm vào nhật ký",
             onDiary,
             Modifier.fillMaxWidth(),
-            color = Color(0xFFFA9D4C),
-            textColor = Color.Black,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            textColor = MaterialTheme.colorScheme.onTertiaryContainer,
         )
-        OutlinedButton(onClick = onShopping, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onShopping, modifier = Modifier.fillMaxWidth()) {
             Text("Thêm nguyên liệu vào danh sách mua sắm")
         }
     }
@@ -65,7 +65,7 @@ internal fun RecipeOverview(
         RecipeHeader(title, onBack)
         RecipeImage(recipe, Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1.85f))
         Surface(
-            color = Color(0xFF8DCEB3),
+            color = MaterialTheme.colorScheme.primaryContainer,
             shape = MaterialTheme.shapes.medium,
         ) {
             Text(
@@ -74,6 +74,11 @@ internal fun RecipeOverview(
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge,
             )
+        }
+        Text(recipe.author, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (recipe.description.isNotBlank()) Text(recipe.description, style = MaterialTheme.typography.bodyMedium)
+        if (recipe.dietaryRegimes.isNotEmpty()) {
+            Text(recipe.dietaryRegimes.joinToString(" · ") { it.label }, style = MaterialTheme.typography.labelLarge)
         }
         Row(
             Modifier.fillMaxWidth(),
@@ -98,6 +103,10 @@ internal fun RecipeOverview(
         Text("Các bước nấu", style = MaterialTheme.typography.titleLarge)
         recipe.steps.forEachIndexed { index, step ->
             Text("${index + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+            recipe.stepMedia[index]?.let { media ->
+                media.image?.let { CookMateArtwork(it, Modifier.fillMaxWidth().heightIn(max = 160.dp)) }
+                media.timerSeconds?.let { Text("Hẹn giờ: ${formatCookingTime(it)}", style = MaterialTheme.typography.labelMedium) }
+            }
         }
         actions()
     }
@@ -105,7 +114,7 @@ internal fun RecipeOverview(
 
 @Composable
 private fun IngredientTable(recipe: Recipe) {
-    Surface(color = Color(0xFF82C9A9), shape = MaterialTheme.shapes.medium) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             IngredientRow(
                 "Nguyên liệu", "Định lượng",
@@ -114,10 +123,14 @@ private fun IngredientTable(recipe: Recipe) {
             )
             recipe.ingredients.forEach { ingredient ->
                 IngredientRow(ingredient.name, ingredient.amount, ingredient.kcal?.toString())
+                ingredient.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
 }
+
+internal fun formatCookingTime(seconds: Int): String =
+    String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
 @Composable
 private fun IngredientRow(name: String, amount: String, kcal: String?, header: Boolean = false) {

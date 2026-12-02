@@ -31,7 +31,28 @@ internal data class RecipeIngredient(
     val amount: String,
     val kcal: Int? = null,
     val fridgeNames: List<String> = listOf(name),
+    val catalogId: Int? = null,
+    val note: String? = null,
 )
+
+internal enum class DietaryRegime(val id: Int, val label: String) {
+    EatClean(1, "Eat Clean"),
+    Keto(2, "Keto"),
+    Vegetarian(3, "Ăn chay"),
+    LowCarb(4, "Low-Carb"),
+    Vegan(5, "Thuần chay"),
+}
+
+internal enum class CatalogRecipeCategory(val id: Int, val slug: String, val label: String) {
+    Main(1, "bua-chinh", "Bữa chính"),
+    Dessert(2, "mon-trang-mieng", "Món tráng miệng"),
+    Bakery(3, "cac-loai-banh", "Các loại bánh"),
+}
+
+internal val RecipeCategory.defaultCatalogCategory: CatalogRecipeCategory
+    get() = if (this == RecipeCategory.Dessert) CatalogRecipeCategory.Dessert else CatalogRecipeCategory.Main
+
+internal data class RecipeStepMedia(val image: Int? = null, val timerSeconds: Int? = null)
 
 internal data class Recipe(
     val id: String,
@@ -46,6 +67,10 @@ internal data class Recipe(
     val ingredients: List<RecipeIngredient>,
     val steps: List<String>,
     val followedAuthor: Boolean = false,
+    val description: String = "",
+    val dietaryRegimes: Set<DietaryRegime> = emptySet(),
+    val stepMedia: Map<Int, RecipeStepMedia> = emptyMap(),
+    val catalogCategory: CatalogRecipeCategory = category.defaultCatalogCategory,
 ) {
     val kcal: Int? get() = ingredients.mapNotNull { it.kcal }
         .takeIf { it.isNotEmpty() && it.size == ingredients.size }?.sum()

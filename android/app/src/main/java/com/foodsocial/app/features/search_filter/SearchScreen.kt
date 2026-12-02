@@ -14,6 +14,7 @@ import com.foodsocial.app.core.designsystem.RecipeHeader
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.RecipeDifficulty
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun SearchScreen(
@@ -25,14 +26,25 @@ internal fun SearchScreen(
     onOpenRecipe: (Recipe) -> Unit,
     onToggleFavorite: (Recipe) -> Unit,
     title: String = initialCategory?.label ?: "Tìm công thức",
+    allergyKeys: Set<String> = emptySet(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(initialCategory) }
     var time by rememberSaveable { mutableStateOf<CookTime?>(null) }
     var difficulty by rememberSaveable { mutableStateOf<RecipeDifficulty?>(null) }
+    var maxMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var minRating by rememberSaveable { mutableStateOf<Double?>(null) }
+    var dietaryIds by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var excludeAllergies by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(RecipeSort.Newest) }
     var showFilters by rememberSaveable { mutableStateOf(showFiltersInitially) }
-    val filters = RecipeFilters(category, time, difficulty)
-    val results = recipes.filter { filters.matches(it) && it.matchesQuery(query) }
+    var appliedQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(200)
+        appliedQuery = query.trim()
+    }
+    val filters = RecipeFilters(category, time, difficulty, maxMinutes, minRating, dietaryIds, excludeAllergies, sort)
+    val results = remember(recipes, filters, appliedQuery, allergyKeys) { filterRecipes(recipes, appliedQuery, filters, allergyKeys) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -43,6 +55,7 @@ internal fun SearchScreen(
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f),
                     label = { Text("Tên món hoặc nguyên liệu") },
+                    shape = MaterialTheme.shapes.small,
                     singleLine = true,
                     trailingIcon = {
                         if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Xóa") }
@@ -52,7 +65,9 @@ internal fun SearchScreen(
             }
         }
 
-        RecipeGrid(
+        if (query.trim() != appliedQuery) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(12.dp))
+        } else RecipeGrid(
             recipes = results,
             favorites = favorites,
             onOpen = onOpenRecipe,
@@ -69,6 +84,14 @@ internal fun SearchScreen(
                             }
                             difficulty?.let {
                                 InputChip(true, { difficulty = null }, label = { Text("Độ khó: ${it.label} ×") })
+                            }
+                            maxMinutes?.let { InputChip(true, { maxMinutes = null }, label = { Text("Tối đa $it phút ×") }) }
+                            minRating?.let { InputChip(true, { minRating = null }, label = { Text("Điểm ≥ $it ×") }) }
+                            if (dietaryIds.isNotEmpty()) {
+                                InputChip(true, { dietaryIds = arrayListOf() }, label = { Text("${dietaryIds.size} chế độ ăn ×") })
+                            }
+                            if (excludeAllergies) {
+                                InputChip(true, { excludeAllergies = false }, label = { Text("Loại dị ứng ×") })
                             }
                         }
                         Text("${results.size} công thức", style = MaterialTheme.typography.labelLarge)
@@ -88,6 +111,11 @@ internal fun SearchScreen(
                 category = it.category
                 time = it.time
                 difficulty = it.difficulty
+                maxMinutes = it.maxMinutes
+                minRating = it.minRating
+                dietaryIds = ArrayList(it.dietaryIds)
+                excludeAllergies = it.excludeAllergies
+                sort = it.sort
                 showFilters = false
             },
             onDismiss = { showFilters = false },

@@ -16,6 +16,12 @@ import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.RecipeDifficulty
 import com.foodsocial.app.domain.model.RecipeIngredient
+import com.foodsocial.app.domain.model.DietaryRegime
+import com.foodsocial.app.domain.model.CatalogRecipeCategory
+import com.foodsocial.app.domain.model.defaultCatalogCategory
+import com.foodsocial.app.domain.model.ingredientKey
+import com.foodsocial.app.domain.model.toShoppingItem
+import com.foodsocial.app.data.local.sampleIngredients
 
 @Composable
 internal fun RecipeCreationScreen(
@@ -38,9 +44,16 @@ internal fun RecipeCreationScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RecipeField("Tên món", draft.title, { onChange(draft.copy(title = it)) },
                     error = "Vui lòng nhập tên món.".takeIf { submitted && draft.title.isBlank() })
+                RecipeField("Mô tả (tùy chọn)", draft.description, { onChange(draft.copy(description = it)) }, singleLine = false)
                 FormChoice("Danh mục", draft.category, RecipeCategory.entries, { it.label }) {
                     onChange(draft.copy(category = it))
                 }
+                FormChoice(
+                    "Nhóm danh mục",
+                    draft.catalogCategory ?: draft.category.defaultCatalogCategory,
+                    CatalogRecipeCategory.entries,
+                    { it.label },
+                ) { onChange(draft.copy(catalogCategory = it)) }
                 FormChoice("Độ khó", draft.difficulty, RecipeDifficulty.entries, { it.label }) {
                     onChange(draft.copy(difficulty = it))
                 }
@@ -66,11 +79,23 @@ internal fun RecipeCreationScreen(
                         draft.image == example.image,
                         { onChange(draft.copy(image = example.image)) },
                         label = { Text("Ảnh mẫu: ${example.title}") },
+                        shape = MaterialTheme.shapes.small,
                     )
                 }
             }
             images.firstOrNull { it.image == draft.image }?.let {
                 RecipeImage(it, Modifier.width(160.dp).height(100.dp))
+            }
+        }
+        item("dietary-tags") {
+            Text("Chế độ ăn", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DietaryRegime.entries.forEach { tag ->
+                    val selected = tag in draft.dietaryRegimes
+                    FilterChip(selected, {
+                        onChange(draft.copy(dietaryRegimes = if (selected) draft.dietaryRegimes - tag else draft.dietaryRegimes + tag))
+                    }, label = { Text(tag.label) })
+                }
             }
         }
         item("ingredients-title") {
@@ -80,14 +105,33 @@ internal fun RecipeCreationScreen(
             }
         }
         itemsIndexed(draft.ingredients) { index, ingredient ->
+            val nameKey = ingredientKey(ingredient.name)
+            val duplicates = nameKey.isNotBlank() && draft.ingredients.count { ingredientKey(it.name) == nameKey } > 1
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecipeField("Nguyên liệu ${index + 1}", ingredient.name, { name ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name))))
-                    }, error = "Vui lòng nhập tên nguyên liệu.".takeIf { submitted && ingredient.name.isBlank() })
+                    }, error = when {
+                        submitted && ingredient.name.isBlank() -> "Vui lòng nhập tên nguyên liệu."
+                        submitted && duplicates -> "Nguyên liệu đã có trong công thức."
+                        else -> null
+                    })
+                    if (nameKey.isNotEmpty() && sampleIngredients.none { ingredientKey(it.name) == nameKey }) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            sampleIngredients.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
+                                SuggestionChip(onClick = {
+                                    onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name))))
+                                }, label = { Text(item.name) })
+                            }
+                        }
+                    }
                     RecipeField("Định lượng ${index + 1}", ingredient.amount, { amount ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(amount = amount))))
-                    }, error = "Vui lòng nhập định lượng.".takeIf { submitted && ingredient.amount.isBlank() })
+                    }, error = "Nhập lượng dương, ví dụ 100 g hoặc 2 quả."
+                        .takeIf { submitted && ingredient.toShoppingItem().quantity == null })
+                    RecipeField("Ghi chú (tùy chọn)", ingredient.note.orEmpty(), { note ->
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(note = note))))
+                    })
                     TextButton(onClick = {
                         onChange(draft.copy(ingredients = draft.ingredients.filterIndexed { i, _ -> i != index }))
                     }) { Text("Xóa nguyên liệu ${index + 1}") }
@@ -95,7 +139,7 @@ internal fun RecipeCreationScreen(
             }
         }
         item("add-ingredient") {
-            OutlinedButton(onClick = { onChange(draft.copy(ingredients = draft.ingredients + RecipeIngredient("", ""))) }) {
+            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.copy(ingredients = draft.ingredients + RecipeIngredient("", ""))) }) {
                 Text("Thêm nguyên liệu")
             }
         }
@@ -104,18 +148,32 @@ internal fun RecipeCreationScreen(
             if (submitted && draft.steps.isEmpty()) FormError("Thêm ít nhất một bước nấu.")
         }
         itemsIndexed(draft.steps) { index, step ->
-            Column {
+            val media = draft.stepMedia[index] ?: StepMediaDraft()
+            fun updateMedia(value: StepMediaDraft) {
+                onChange(draft.copy(stepMedia = draft.stepMedia + (index to value)))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RecipeField("Bước ${index + 1}", step, {
                     onChange(draft.copy(steps = draft.steps.replacing(index, it)))
                 }, error = "Vui lòng nhập nội dung bước nấu.".takeIf { submitted && step.isBlank() }, singleLine = false)
+                RecipeField(
+                    "Hẹn giờ (giây, tùy chọn)", media.timer, { updateMedia(media.copy(timer = it)) },
+                    error = "Nhập số giây nguyên dương.".takeIf { submitted && !media.isValid },
+                    numeric = true,
+                )
+                val stepImages = photoChoices.filter { it.image != null }.distinctBy { it.image }
+                FormChoice("Ảnh bước", media.image, listOf(null) + stepImages.map { it.image }, { image ->
+                    stepImages.firstOrNull { it.image == image }?.title ?: "Không có ảnh"
+                }) { updateMedia(media.copy(image = it)) }
                 TextButton(onClick = {
-                    onChange(draft.copy(steps = draft.steps.filterIndexed { i, _ -> i != index }))
+                    val shiftedMedia = draft.stepMedia.filterKeys { it != index }.mapKeys { (i, _) -> if (i > index) i - 1 else i }
+                    onChange(draft.copy(steps = draft.steps.filterIndexed { i, _ -> i != index }, stepMedia = shiftedMedia))
                 }) { Text("Xóa bước ${index + 1}") }
             }
         }
         item("submit") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onChange(draft.copy(steps = draft.steps + "")) }) { Text("Thêm bước nấu") }
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.copy(steps = draft.steps + "")) }) { Text("Thêm bước nấu") }
                 if (submitted && !draft.isValid) FormError("Kiểm tra các trường còn trống hoặc sai định dạng.")
                 CookMateButton(
                     "Xem trước",
@@ -142,6 +200,7 @@ private fun RecipeField(
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth(),
         label = { Text(label) },
+        shape = MaterialTheme.shapes.small,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 2,
         isError = error != null,
@@ -157,7 +216,7 @@ private fun FormError(message: String) = Text(message, color = MaterialTheme.col
 private fun <T> FormChoice(title: String, value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text("$title: ${label(value)} ▾")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

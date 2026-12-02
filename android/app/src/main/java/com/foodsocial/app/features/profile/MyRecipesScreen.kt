@@ -2,6 +2,7 @@ package com.foodsocial.app.features.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +24,7 @@ internal fun MyRecipesScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     RecipeHeader("Công thức của tôi", onBack)
-                    OutlinedButton(onClick = onCreate) { Text("Tạo công thức mới") }
+                    OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onCreate) { Text("Tạo công thức mới") }
                 }
             }
         },

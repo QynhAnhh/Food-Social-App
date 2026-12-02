@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.R
 import com.foodsocial.app.core.designsystem.*
+import com.foodsocial.app.ui.theme.LoginCream
+import com.foodsocial.app.ui.theme.LoginInk
 import kotlinx.coroutines.launch
 
 private data class OnboardingPageInfo(
@@ -49,14 +51,14 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
 
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(modifier = Modifier.fillMaxSize(), color = LoginCream, contentColor = LoginInk) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 20.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CookMateArtwork(R.drawable.cookmate_logo, Modifier.size(32.dp).clip(MaterialTheme.shapes.small))
-                Text("CookMate", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+                CookMateLogo(Modifier.size(40.dp))
+                Box(Modifier.weight(1f).padding(start = 8.dp)) { CookMateWordmark() }
                 TextButton(onClick = onFinish) { Text("Bỏ qua") }
             }
 
@@ -74,7 +76,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     Box(
                         Modifier.size(width = if (selected) 18.dp else 8.dp, height = 5.dp)
                             .clip(CircleShape)
-                            .background(if (selected) OnboardingGreen else MaterialTheme.colorScheme.surfaceVariant),
+                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
             }
@@ -91,8 +93,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
                     .padding(bottom = 20.dp).widthIn(min = 200.dp),
-                color = OnboardingGreen,
-                textColor = Color.Black,
+                color = MaterialTheme.colorScheme.primary,
+                textColor = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }
@@ -109,7 +111,7 @@ private fun OnboardingPage(page: OnboardingPageInfo) {
         Surface(
             modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            color = OnboardingMint,
+            color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
             Column(

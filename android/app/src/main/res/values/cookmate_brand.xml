@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cookmate_brand_cream">#F9EFE6</color>
+    <style name="Theme.CookMate" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cookmate_brand_cream</item>
+    </style>
+</resources>

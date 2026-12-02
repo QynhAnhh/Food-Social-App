@@ -43,7 +43,7 @@ internal fun FoodDiaryScreen(
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("vi-VN")) }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = Color(0xFF5CF6AB)) {
+        Surface(color = MaterialTheme.colorScheme.primaryContainer) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 RecipeHeader("Nhật ký món ăn", onBack)
             }
@@ -51,7 +51,7 @@ internal fun FoodDiaryScreen(
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             shape = CircleShape,
-            color = Color(0xFFE6E8E6),
+            color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Row(Modifier.selectableGroup()) {
                 listOf("Gần đây", "Trước đó").forEachIndexed { index, label ->
@@ -60,11 +60,11 @@ internal fun FoodDiaryScreen(
                         onClick = { tab = index },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = CircleShape,
-                        color = if (tab == index) Color(0xFF3DD468) else Color.Transparent,
+                        color = if (tab == index) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(label, Modifier.padding(8.dp), textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelLarge, color = Color(0xFF142A19))
+                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -86,7 +86,7 @@ internal fun FoodDiaryScreen(
                 val recipe = recipes[entry.recipeId]
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFB6CFC7)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),

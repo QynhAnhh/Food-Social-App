@@ -24,8 +24,6 @@ import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.ingredientKey
 
-private val fridgeGreen = Color(0xFF10B981)
-private val tileGray = Color(0xFFC8C0C0)
 
 @Composable
 internal fun SmartFridgeScreen(
@@ -78,6 +76,7 @@ internal fun SmartFridgeScreen(
                         value = query,
                         onValueChange = { query = it },
                         label = { Text("Tìm nguyên liệu") },
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         trailingIcon = {
@@ -120,12 +119,14 @@ internal fun SmartFridgeScreen(
             ) {
                 Text("Đã chọn: ${inventory.selectedIds.size} nguyên liệu", style = MaterialTheme.typography.labelLarge)
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = onRecommend,
-                    enabled = inventory.selectedIds.isNotEmpty(),
+                    enabled = inventory.ingredients.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = fridgeGreen, contentColor = Color(0xFF092D22)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 ) { Text("Tìm món ăn phù hợp") }
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = onShopping,
                     enabled = inventory.selectedIds.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
@@ -141,7 +142,8 @@ private fun FridgeCategoryChip(label: String, selected: Boolean, onClick: () -> 
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = fridgeGreen),
+        shape = MaterialTheme.shapes.small,
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
     )
 }
 
@@ -152,7 +154,7 @@ private fun IngredientTile(ingredient: Ingredient, owned: Boolean, selected: Boo
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else tileGray,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
@@ -172,7 +174,7 @@ private fun IngredientTile(ingredient: Ingredient, owned: Boolean, selected: Boo
                     SamplePhotoPlaceholder(ingredient.category.glyph, "Chưa có ảnh nguyên liệu", Modifier.size(54.dp))
                 }
             }
-            Text(
+                        Text(
                 if (selected) "✓ ${ingredient.name}" else ingredient.name,
                 style = MaterialTheme.typography.titleSmall,
                 textAlign = TextAlign.Center,

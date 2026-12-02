@@ -47,9 +47,9 @@ internal fun SettingsScreen(
         Text("Dữ liệu mẫu được lưu trong phiên hiện tại trên thiết bị.")
         Text(if (guest) "Bạn đang ở chế độ khách." else "Bạn đang dùng tài khoản mẫu.")
         if (guest) {
-            OutlinedButton(onClick = onLogin) { Text("Đăng nhập mẫu") }
+            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onLogin) { Text("Đăng nhập mẫu") }
         } else {
-            OutlinedButton(onClick = { confirming = true }) {
+            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { confirming = true }) {
                 Text("Đăng xuất phiên mẫu", color = MaterialTheme.colorScheme.error)
             }
         }

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.compose.runtime.saveable.Saver
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.IngredientCategory
+import com.foodsocial.app.domain.model.standardUnit
+import java.math.BigDecimal
 
 internal data class FridgeInventory(
     val ingredients: List<Ingredient> = emptyList(),
@@ -36,13 +38,24 @@ internal data class FridgeInventory(
                         listOf(it.id, it.name, it.category.name)
                     }))
                     putStringArrayList("selected", ArrayList(inventory.selectedIds))
+                    putStringArrayList("stock", ArrayList(inventory.ingredients.flatMap {
+                        listOf(it.catalogId?.toString().orEmpty(), it.quantity.toPlainString(), it.unit, it.expiryDate.orEmpty())
+                    }))
                 }
             },
             restore = { saved ->
                 FridgeInventory(
-                    ingredients = saved.getStringArrayList("ingredients").orEmpty().chunked(3).map {
-                        val category = IngredientCategory.entries.firstOrNull { category -> category.name == it[2] }
-                        Ingredient(it[0], it[1], category ?: IngredientCategory.Other)
+                    ingredients = saved.getStringArrayList("ingredients").orEmpty().chunked(3).mapIndexed { index, item ->
+                        val category = IngredientCategory.entries.firstOrNull { it.name == item[2] } ?: IngredientCategory.Other
+                        val stock = saved.getStringArrayList("stock")
+                        val offset = index * 4
+                        Ingredient(
+                            item[0], item[1], category,
+                            catalogId = stock?.getOrNull(offset)?.toIntOrNull(),
+                            quantity = stock?.getOrNull(offset + 1)?.toBigDecimalOrNull() ?: BigDecimal.ONE,
+                            unit = stock?.getOrNull(offset + 2) ?: category.standardUnit,
+                            expiryDate = stock?.getOrNull(offset + 3)?.ifBlank { null },
+                        )
                     },
                     selectedIds = saved.getStringArrayList("selected").orEmpty().toSet(),
                 )

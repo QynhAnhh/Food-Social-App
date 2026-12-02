@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,12 +18,16 @@ import com.foodsocial.app.domain.model.recommendRecipes
 internal fun RecipeRecommendationsScreen(
     recipes: List<Recipe>,
     selected: List<Ingredient>,
+    inventory: List<Ingredient>,
+    excludedNames: Set<String>,
     favorites: Set<String>,
     onBack: () -> Unit,
     onOpenRecipe: (Recipe) -> Unit,
     onToggleFavorite: (Recipe) -> Unit,
 ) {
-    val matches = remember(recipes, selected) { recommendRecipes(recipes, selected) }
+    var useSelection by rememberSaveable { mutableStateOf(selected.isNotEmpty()) }
+    val source = if (useSelection) selected else inventory
+    val matches = remember(recipes, source, excludedNames) { recommendRecipes(recipes, source, excludedNames) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -32,16 +37,22 @@ internal fun RecipeRecommendationsScreen(
         item {
             RecipeHeader("Món ăn phù hợp", onBack)
             if (selected.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(useSelection, { useSelection = true }, label = { Text("Đã chọn") })
+                    FilterChip(!useSelection, { useSelection = false }, label = { Text("Toàn bộ tủ") })
+                }
+            }
+            if (source.isNotEmpty()) {
                 Text(
-                    "Nguyên liệu đã chọn: ${selected.joinToString { it.name }}",
+                    "Đối chiếu ${source.size} nguyên liệu trong tủ",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
         if (matches.isEmpty()) {
             item {
-                if (selected.isEmpty()) {
-                    RecipeEmpty("Chưa chọn nguyên liệu", "Quay lại Tủ lạnh để chọn nguyên liệu bạn đang có.")
+                if (source.isEmpty()) {
+                    RecipeEmpty("Tủ lạnh đang trống", "Thêm nguyên liệu để nhận gợi ý.")
                 } else {
                     RecipeEmpty("Chưa có món phù hợp", "Thử chọn thêm hoặc đổi nguyên liệu để xem gợi ý khác.")
                 }
@@ -59,15 +70,19 @@ internal fun RecipeRecommendationsScreen(
                         Column(Modifier.weight(1f)) {
                             Text(recipe.title, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Khớp ${match.available.size}/${match.available.size + match.missing.size} nguyên liệu · ${recipe.minutes} phút",
+                                "Đủ lượng ${match.available.size}/${match.total} · ${recipe.minutes} phút",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         FavoriteButton(recipe, recipe.id in favorites) { onToggleFavorite(recipe) }
                     }
-                    Text("Đã có: ${match.available.joinToString()}", style = MaterialTheme.typography.bodyMedium)
+                    if (match.available.isNotEmpty()) {
+                        Text("Đã đủ: ${match.available.joinToString()}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    match.partial.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     Text(
-                        if (match.missing.isEmpty()) "Đã đủ nguyên liệu"
+                        if (match.missing.isEmpty() && match.partial.isEmpty()) "Đã đủ nguyên liệu"
+                        else if (match.missing.isEmpty()) "Kiểm tra lại số lượng hoặc đơn vị trước khi nấu."
                         else "Còn thiếu: ${match.missing.joinToString()}",
                         style = MaterialTheme.typography.bodyMedium,
                     )

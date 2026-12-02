@@ -5,7 +5,7 @@ import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.IngredientCategory.*
 import com.foodsocial.app.domain.model.ingredientKey
 
-internal val sampleIngredients = buildList {
+internal val sampleIngredients = buildList<Ingredient> {
     addAll(group(Greens,
         "water-spinach" to "Rau muống", "bok-choy" to "Cải thìa", "mustard-greens" to "Cải xanh",
         "choy-sum" to "Cải ngọt", "malabar-spinach" to "Mồng tơi", "jute" to "Rau đay",
@@ -79,7 +79,7 @@ internal val sampleIngredients = buildList {
         "coconut-water" to "Nước dừa", "tapioca" to "Bột năng", "sesame" to "Mè",
         "seaweed" to "Rong biển", "lotus-seeds" to "Hạt sen", "pandan" to "Lá dứa",
     ))
-}
+}.mapIndexed { index, ingredient -> ingredient.copy(catalogId = index + 1) }
 
 private fun group(category: IngredientCategory, vararg items: Pair<String, String>): List<Ingredient> =
     items.map { (id, name) -> Ingredient(id, name, category) }
