@@ -1,7 +1,5 @@
 package com.foodsocial.app.features.recipe_detail
 
-import com.foodsocial.app.core.designsystem.IngredientThumbnail
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,14 +103,6 @@ internal fun RecipeOverview(
             )
             favorite()
         }
-        recipe.kcal?.let { kcal ->
-            Text(
-                "Tổng: $kcal kcal",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
         if (showDetailsShortcut) {
             OutlinedButton(
                 onClick = { scope.launch { ingredientAnchor.bringIntoView() } },
@@ -138,13 +128,9 @@ internal fun RecipeOverview(
 private fun IngredientTable(recipe: Recipe, modifier: Modifier) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            IngredientRow(
-                "Nguyên liệu", "Định lượng",
-                if (recipe.ingredients.any { it.kcal != null }) "kcal" else null,
-                header = true,
-            )
+            IngredientRow("Nguyên liệu", "Định lượng", header = true)
             recipe.ingredients.forEach { ingredient ->
-                IngredientRow(ingredient.name, ingredient.amount, ingredient.kcal?.toString(), catalogId = ingredient.catalogId)
+                IngredientRow(ingredient.name, ingredient.amount)
                 ingredient.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
@@ -155,15 +141,11 @@ internal fun formatCookingTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
 @Composable
-private fun IngredientRow(name: String, amount: String, kcal: String?, header: Boolean = false, catalogId: Int? = null) {
+private fun IngredientRow(name: String, amount: String, header: Boolean = false) {
     val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1.2f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (!header) IngredientThumbnail(name, Modifier.size(24.dp), catalogId)
-            Text(name, style = style)
-        }
-        Text(amount, Modifier.weight(1f), style = style)
-        if (kcal != null) Text(kcal, Modifier.weight(0.5f), style = style, textAlign = TextAlign.End)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(name, Modifier.weight(1.4f), style = style)
+        Text(amount, Modifier.weight(1f), style = style, textAlign = TextAlign.End)
     }
 }
 

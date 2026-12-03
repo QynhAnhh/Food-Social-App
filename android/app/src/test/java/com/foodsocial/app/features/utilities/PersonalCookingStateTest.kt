@@ -38,7 +38,7 @@ class PersonalCookingStateTest {
         val state = PersonalCookingState()
         val ownedDraft = RecipeDraft(
             title = "Món của tôi", minutes = "15", servings = "2",
-            ingredients = listOf(RecipeIngredientDraft.fromRecipe(RecipeIngredient("Trứng gà", "2 quả", kcal = 100))),
+            ingredients = listOf(RecipeIngredientDraft.fromRecipe(RecipeIngredient("Trứng gà", "2 quả", note = "Ghi chú thử"))),
             steps = listOf("Luộc"),
         )
         state.draft = ownedDraft
@@ -68,7 +68,7 @@ class PersonalCookingStateTest {
         assertEquals(original.createdAt, updated.createdAt)
         assertEquals("Món đã sửa", updated.title)
         assertEquals(21, updated.minutes)
-        assertEquals(100, updated.kcal)
+        assertEquals("Ghi chú thử", updated.ingredients.single().note)
         assertEquals("Nháp tạo riêng", state.draft.title)
         assertFalse(state.deleteRecipe(original.id, null))
         assertTrue(state.deleteRecipe(original.id, "owner"))

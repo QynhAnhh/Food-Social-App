@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -16,8 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.rounded.Settings
-import com.foodsocial.app.features.feed.CookingPost
-import com.foodsocial.app.features.feed.PostPhoto
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -54,12 +53,9 @@ internal fun PublicCookScreen(
     onBack: () -> Unit,
     onFollow: () -> Unit,
     onRecipe: (Recipe) -> Unit,
-    posts: List<Pair<CookingPost, Recipe>> = emptyList(),
-    onPost: (CookingPost) -> Unit = {},
     onEdit: (() -> Unit)? = null,
     onManagement: (() -> Unit)? = null,
 ) {
-    var tab by rememberSaveable(cook.id) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -82,6 +78,7 @@ internal fun PublicCookScreen(
                 }
             }
             LazyVerticalGrid(
+                modifier = Modifier.weight(1f),
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -103,7 +100,7 @@ internal fun PublicCookScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            ProfileCount(recipes.size, "Công thức", Modifier.weight(1f))
+                            ProfileCount(recipes.count { it.isPublic }, "Công thức", Modifier.weight(1f))
                             ProfileCount(cook.followersCount + if (following) 1 else 0, "Người theo dõi", Modifier.weight(1f))
                             ProfileCount(cook.followingCount, "Đang theo dõi", Modifier.weight(1f))
                         }
@@ -130,37 +127,43 @@ internal fun PublicCookScreen(
                             Text("Hồ sơ", Modifier.weight(1f))
                             Text("›")
                         }
-                        PrimaryTabRow(tab) {
-                            Tab(tab == 0, { tab = 0 }, text = { Text("Bài đăng") })
-                            Tab(tab == 1, { tab = 1 }, text = { Text("Công thức") })
-                        }
                     }
                 }
-                if (tab == 0) {
-                    if (posts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Chưa có bài đăng.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HorizontalDivider()
+                        Text(if (ownProfile) "Công thức" else "Công thức đã đăng tải",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    items(posts, key = { "post-${it.first.id}" }) { (post, recipe) ->
-                        Column(Modifier.clickable { onPost(post) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PostPhoto(post, recipe, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
-                            Text(recipe.title, fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text("${recipe.minutes} phút", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (recipes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Chưa có công thức", style = MaterialTheme.typography.titleMedium)
+                            Text(if (ownProfile) "Công thức bạn đăng và lưu nháp sẽ xuất hiện ở đây."
+                                else "Công thức công khai của người dùng sẽ xuất hiện ở đây.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                } else {
-                if (recipes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Chưa có công thức công khai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(recipes, key = { it.id }) { recipe ->
                     Column(Modifier.clickable { onRecipe(recipe) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
                         Text(recipe.title, Modifier.padding(horizontal = 6.dp), fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!recipe.isPublic) Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text("Bản nháp", style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
                         val rating = recipe.rating?.let { "★ $it" } ?: "Chưa đánh giá"
                         Text("$rating · ${recipe.minutes} phút", Modifier.padding(horizontal = 6.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
                 }
             }
         }

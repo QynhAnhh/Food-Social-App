@@ -25,6 +25,7 @@ internal fun RecipeFeedback(
     avatar: SampleAvatar,
     avatarUri: String?,
     interactions: RecipeInteractions,
+    onLogin: () -> Unit,
 ) {
     val ownReview = account?.let { interactions.review(recipe.id, it) }
     var stars by rememberSaveable(recipe.id, account) { mutableIntStateOf(ownReview?.stars ?: 0) }
@@ -50,7 +51,7 @@ internal fun RecipeFeedback(
             if (ownReview == null) "Gửi đánh giá" else "Cập nhật đánh giá",
             { interactions.submitReview(recipe.id, account, stars, comment) }, enabled = stars in 1..5,
         )
-    } else Text("Đăng nhập để đánh giá và nhận xét.")
+    } else TextButton(onClick = onLogin) { Text("Đăng nhập để đánh giá và nhận xét") }
     reviews.forEach { item ->
         key(item.account) {
             val own = item.account == account

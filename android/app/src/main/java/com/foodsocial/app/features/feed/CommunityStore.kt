@@ -2,6 +2,7 @@
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
+import com.foodsocial.app.domain.model.Recipe
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -10,6 +11,9 @@ internal data class CookingPost(
     val id: String, val authorId: String, val recipeId: String, val caption: String,
     val photo: String?, val date: Long, val likes: Set<String> = emptySet(),
     val comments: List<Pair<String, String>> = emptyList(),
+    val recipeShare: Boolean = false,
+    val draft: Boolean = false,
+    val sourceSnapshot: Recipe? = null,
 )
 
 internal fun List<CookingPost>.byAuthors(ids: Set<String>) = filter { it.authorId in ids }
@@ -23,27 +27,21 @@ internal class CommunityStore(private val prefs: SharedPreferences) {
     var posts by mutableStateOf(load())
         private set
 
-    fun publish(author: String, recipe: String, caption: String, photo: String?) {
-        save(listOf(CookingPost(UUID.randomUUID().toString(), author, recipe, caption.trim(), photo,
-            System.currentTimeMillis())) + posts)
+    fun saveShare(author: String, recipe: String, caption: String, photo: String?, draft: Boolean = false, sourceSnapshot: Recipe? = null): String {
+        val prior = posts.firstOrNull { it.recipeShare && it.authorId == author && it.recipeId == recipe }
+        val item = CookingPost(prior?.id ?: UUID.randomUUID().toString(), author, recipe, caption.trim(), photo,
+            System.currentTimeMillis(), recipeShare = true, draft = draft, sourceSnapshot = sourceSnapshot ?: prior?.sourceSnapshot)
+        save(listOf(item) + posts.filterNot { it.id == item.id })
+        return item.id
     }
-
-    fun like(postId: String, user: String) = update(postId) {
-        it.copy(likes = if (user in it.likes) it.likes - user else it.likes + user)
-    }
-
-    fun comment(postId: String, user: String, text: String) {
-        if (text.isNotBlank()) update(postId) { it.copy(comments = it.comments + (user to text.trim())) }
-    }
-
-    private fun update(id: String, change: (CookingPost) -> CookingPost) =
-        save(posts.map { if (it.id == id) change(it) else it })
 
     private fun save(items: List<CookingPost>) {
         val data = JSONArray()
         items.forEach { p ->
             data.put(JSONObject().put("id", p.id).put("author", p.authorId).put("recipe", p.recipeId)
                 .put("caption", p.caption).put("photo", p.photo).put("date", p.date)
+                .put("sourceSnapshot", p.sourceSnapshot?.let(::encodeSharedRecipe))
+                .put("recipeShare", p.recipeShare).put("draft", p.draft)
                 .put("likes", JSONArray(p.likes.toList()))
                 .put("comments", JSONArray(p.comments.map { JSONArray(listOf(it.first, it.second)) })))
         }
@@ -60,7 +58,8 @@ internal class CommunityStore(private val prefs: SharedPreferences) {
             CookingPost(p.getString("id"), p.getString("author"), p.getString("recipe"), p.getString("caption"),
                 p.optString("photo").ifBlank { null }, p.getLong("date"),
                 List(likes.length()) { likes.getString(it) }.toSet(),
-                List(comments.length()) { i -> comments.getJSONArray(i).let { it.getString(0) to it.getString(1) } })
+                List(comments.length()) { i -> comments.getJSONArray(i).let { it.getString(0) to it.getString(1) } }, p.optBoolean("recipeShare"), p.optBoolean("draft"),
+                p.optJSONObject("sourceSnapshot")?.let { runCatching { decodeSharedRecipe(it) }.getOrNull() })
         }
     }.getOrDefault(samples)
 }

@@ -163,11 +163,19 @@ internal fun RecipeFilterSheet(
                     { if (it == null) "Tất cả" else "Từ $it sao trở lên" }) { draft = draft.copy(minRating = it) }
                 Choices("Sắp xếp kết quả", RecipeSort.entries, draft.sort, { it.label }) { draft = draft.copy(sort = it) }
                 Text("Bộ lọc cá nhân đã lưu", style = MaterialTheme.typography.titleMedium)
-                store.presets.forEach { preset ->
-                    Column {
+                store.presets.filter { canEditAllergies }.forEach { preset ->
+                    OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                      Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { load(preset.filters, preset.id) }, enabled = editingPresetId == null) {
-                            Text(preset.name + if (preset.isDefault) " · Mặc định" else "")
+                            Text(preset.name, style = MaterialTheme.typography.titleMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
+                        if (preset.isDefault || chosenPresetId == preset.id) Text(
+                            listOfNotNull("Mặc định".takeIf { preset.isDefault },
+                                "Đang áp dụng".takeIf { appliedPresetId == preset.id },
+                                "Đang chọn".takeIf { chosenPresetId == preset.id && appliedPresetId != preset.id }).joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                         FlowRow {
                             TextButton(onClick = {
                                 load(preset.filters, preset.id)
@@ -175,11 +183,12 @@ internal fun RecipeFilterSheet(
                                 name = preset.name
                                 makeDefault = preset.isDefault
                                 editError = false
-                            }, enabled = editingPresetId == null) { Text("Sửa ${preset.name}") }
+                            }, enabled = editingPresetId == null) { Text("Sửa") }
                             TextButton(onClick = { pendingDelete = preset.id }, enabled = editingPresetId == null) {
-                                Text("Xóa ${preset.name}")
+                                Text("Xóa")
                             }
                         }
+                      }
                     }
                 }
                 if (editingPresetId != null) {
@@ -191,7 +200,7 @@ internal fun RecipeFilterSheet(
                     }
                     if (editError) Text("Bộ lọc này không còn tồn tại.", color = MaterialTheme.colorScheme.error)
                 } else {
-                    if (store.presets.any { it.isDefault }) {
+                    if (canEditAllergies && store.presets.any { it.isDefault }) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text("Tự dùng bộ lọc mặc định", Modifier.weight(1f))
                             Switch(defaultEnabled, { enabled ->
@@ -203,6 +212,7 @@ internal fun RecipeFilterSheet(
                         }
                     }
                     TextButton(onClick = {
+                        if (!canEditAllergies) { onEditAllergies(); return@TextButton }
                         name = ""
                         makeDefault = false
                         saveDialog = true
@@ -233,7 +243,7 @@ internal fun RecipeFilterSheet(
                             load(updated.filters, updated.id)
                         }
                     } else {
-                        store.enableDefault(defaultEnabled)
+                        if (canEditAllergies) store.enableDefault(defaultEnabled)
                         // Modified conditions are an independent search, not a preset association.
                         val presetId = chosenPresetId?.takeIf { id ->
                             store.presets.any { it.id == id && it.filters == configured }

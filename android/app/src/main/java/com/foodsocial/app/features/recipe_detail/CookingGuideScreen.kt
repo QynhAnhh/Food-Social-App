@@ -17,7 +17,7 @@ import com.foodsocial.app.domain.model.Recipe
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun CookingGuideScreen(recipe: Recipe, onBack: () -> Unit, onShare: (() -> Unit)? = null) {
+internal fun CookingGuideScreen(recipe: Recipe, onBack: () -> Unit, onShare: (() -> Unit)? = null, onSaveDraft: (() -> Unit)? = null) {
     var step by rememberSaveable(recipe.id) { mutableIntStateOf(0) }
     var completedSteps by rememberSaveable(recipe.id) { mutableIntStateOf(0) }
     val total = recipe.steps.size
@@ -70,8 +70,12 @@ internal fun CookingGuideScreen(recipe: Recipe, onBack: () -> Unit, onShare: (()
             }
         }
         if (finished) {
-            onShare?.let { CookMateButton("Chia sẻ thành quả nấu ăn", it, Modifier.fillMaxWidth()) }
-            CookMateButton("Về chi tiết món", onBack, Modifier.fillMaxWidth())
+            onShare?.let { CookMateButton("Chia sẻ công thức nấu ăn", it, Modifier.fillMaxWidth()) }
+            onSaveDraft?.let {
+                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small) { Text("Lưu nháp công thức") }
+            }
+            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Về chi tiết món") }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(

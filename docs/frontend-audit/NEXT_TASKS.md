@@ -1,6 +1,7 @@
 # CookMate · Việc tiếp theo
 
-Tiếp tục Phase 3.9 với [42 mục còn thiếu](INGREDIENT_IMAGES_REPORT.md#còn-thiếu). Ưu tiên bổ sung ít nhất 15 ảnh được xác minh để đạt 80%. [Checkpoint](INGREDIENT_IMAGES_CHECKPOINT.md).
+Nghiệm thu Phase 3.10 theo [báo cáo](PHASE_3_10_REPORT.md). Chốt xác thực, upload, vòng đời bản nháp và chia sẻ có dẫn nguồn theo [bàn giao](FRONTEND_HANDOVER.md) trước khi giao tích hợp. Ngừng bổ sung ảnh nguyên liệu.
+
 
 Nghiệm thu Phase 3.7 + 3.8 bằng APK debug và [ảnh emulator](DESIGN_COMPARISON_REPORT.md). Cần chốt nguồn công thức lưu bền vững và hợp đồng Cooksnap, feed, lượt thích và bình luận bài thành quả trước khi giao tích hợp. Phase 4 chờ phân công.
 

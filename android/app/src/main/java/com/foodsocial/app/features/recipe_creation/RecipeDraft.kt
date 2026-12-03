@@ -152,7 +152,7 @@ internal fun normalizeDraftIngredient(line: RecipeIngredientDraft): RecipeIngred
         recipeQuantity(previous.quantity)?.compareTo(quantity) == 0 && ingredientKey(previous.unit) == ingredientKey(unit)) {
         if (original.catalogId == catalog.catalogId) return original.copy(note = note)
         return RecipeIngredient(catalog.name, "${quantity.stripTrailingZeros().toPlainString()} ${unit}",
-            kcal = original.kcal, catalogId = catalog.catalogId, note = note)
+            catalogId = catalog.catalogId, note = note)
     }
     return RecipeIngredient(
         name = catalog.name,

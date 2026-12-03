@@ -1,7 +1,5 @@
 package com.foodsocial.app.features.recipe_creation
 
-import com.foodsocial.app.core.designsystem.IngredientThumbnail
-
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -159,12 +157,7 @@ internal fun RecipeCreationScreen(
                             sampleIngredients.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
                                 SuggestionChip(onClick = {
                                     onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name, unit = item.unit))))
-                                }, label = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        IngredientThumbnail(item.name, Modifier.size(24.dp))
-                                        Text(item.name)
-                                    }
-                                })
+                                }, label = { Text(item.name) })
                             }
                         }
                     }

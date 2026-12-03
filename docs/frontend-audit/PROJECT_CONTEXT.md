@@ -1,5 +1,7 @@
 # CookMate · Ngữ cảnh dự án
 
+Phase 3.10 bỏ ảnh nguyên liệu, kcal, Cộng đồng và Bài đăng trên hồ sơ. Kho chia sẻ cục bộ giữ dữ liệu cũ, bản chia sẻ mới liên kết công thức gốc và khóa tài khoản. Xem [bàn giao](FRONTEND_HANDOVER.md).
+
 Ảnh nguyên liệu Android dùng mapping drawable tập trung trong SamplePhotoResources.kt, tra từ catalogId/ID hoặc tên chuẩn hóa qua SampleIngredients.kt. IngredientThumbnail tái sử dụng ảnh đóng gói ở các màn liên quan. Nguồn và giấy phép trong assets/sample-photo-credits.tsv.
 
 Phase 3.7 + 3.8 dùng PublicCookScreen cho hồ sơ cá nhân/công khai theo ID, ProfileScreen cho quản lý, CommunityStore cho bài thành quả cục bộ. Feed theo dõi lọc theo ID tác giả, bài thành quả giữ recipeId gốc. Chưa tích hợp API. Công thức tự tạo hiện phụ thuộc state phiên khi mở lại bài sau restart.

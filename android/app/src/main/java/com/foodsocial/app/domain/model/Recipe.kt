@@ -29,7 +29,6 @@ internal enum class RecipeDifficulty(val label: String) {
 internal data class RecipeIngredient(
     val name: String,
     val amount: String,
-    val kcal: Int? = null,
     val fridgeNames: List<String> = listOf(name),
     val catalogId: Int? = null,
     val note: String? = null,
@@ -84,9 +83,6 @@ internal data class Recipe(
     val thumbnailUrl: String? = null,
     val localPhotoUri: String? = null,
 ) {
-    val kcal: Int? get() = ingredients.mapNotNull { it.kcal }
-        .takeIf { it.isNotEmpty() && it.size == ingredients.size }?.sum()
-
     fun matchesQuery(query: String): Boolean {
         val target = searchableText(query.trim())
         return searchableText(title).contains(target) || searchableText(description).contains(target) ||

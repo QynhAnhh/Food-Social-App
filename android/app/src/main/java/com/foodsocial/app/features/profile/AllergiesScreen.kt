@@ -1,7 +1,5 @@
 package com.foodsocial.app.features.profile
 
-import com.foodsocial.app.core.designsystem.IngredientThumbnail
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,9 +29,10 @@ internal fun AllergiesScreen(
 
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RecipeHeader("Dị ứng thực phẩm", onBack)
+        Text("Chọn các nguyên liệu bạn bị dị ứng.", style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
             Text(
-                "Dữ liệu mẫu · Đã chọn ${selected.size}",
+                "Đã chọn ${selected.size}",
                 modifier = Modifier.align(Alignment.CenterVertically),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -60,16 +59,10 @@ internal fun AllergiesScreen(
                         selected = ArrayList(if (value) selected + item.id else selected - item.id)
                     }),
                     headlineContent = { Text(item.name) },
-                    leadingContent = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked, onCheckedChange = null)
-                            IngredientThumbnail(item.name, Modifier.size(36.dp), item.id)
-                        }
-                    },
+                    leadingContent = { Checkbox(checked, onCheckedChange = null) },
                 )
             }
         }
-        CookMateButton("Lưu dị ứng", { onSave(selected.sorted()) }, Modifier.fillMaxWidth())
+        CookMateButton("Lưu thay đổi", { onSave(selected.sorted()) }, Modifier.fillMaxWidth())
     }
 }

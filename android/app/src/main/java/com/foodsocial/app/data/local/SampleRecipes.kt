@@ -22,10 +22,10 @@ internal val sampleRecipes = (listOf(
         minutes = 15,
         servings = 2,
         ingredients = listOf(
-            RecipeIngredient("Trứng gà", "2 quả (100 g)", 155),
-            RecipeIngredient("Cà chua", "1 quả (150 g)", 27),
-            RecipeIngredient("Hành lá và gia vị", "10 g", 10, listOf("Hành lá", "Gia vị")),
-            RecipeIngredient("Dầu ăn", "1 thìa cà phê", 35),
+            RecipeIngredient("Trứng gà", "2 quả (100 g)"),
+            RecipeIngredient("Cà chua", "1 quả (150 g)"),
+            RecipeIngredient("Hành lá và gia vị", "10 g", listOf("Hành lá", "Gia vị")),
+            RecipeIngredient("Dầu ăn", "1 thìa cà phê"),
         ),
         steps = listOf(
             "Rửa sạch cà chua và thái hạt lựu. Đập trứng vào bát, thêm chút gia vị rồi đánh tan.",
@@ -46,10 +46,10 @@ internal val sampleRecipes = (listOf(
         minutes = 20,
         servings = 3,
         ingredients = listOf(
-            RecipeIngredient("Cà chua", "2 quả", 45),
-            RecipeIngredient("Trứng gà", "2 quả", 155),
-            RecipeIngredient("Hành lá", "10 g", 3),
-            RecipeIngredient("Dầu ăn", "1 thìa cà phê", 35),
+            RecipeIngredient("Cà chua", "2 quả"),
+            RecipeIngredient("Trứng gà", "2 quả"),
+            RecipeIngredient("Hành lá", "10 g"),
+            RecipeIngredient("Dầu ăn", "1 thìa cà phê"),
         ),
         steps = listOf(
             "Thái múi cau cà chua, cắt hành lá và đánh trứng trong bát.",
@@ -71,10 +71,10 @@ internal val sampleRecipes = (listOf(
         minutes = 25,
         servings = 2,
         ingredients = listOf(
-            RecipeIngredient("Đậu hũ", "300 g", 228),
-            RecipeIngredient("Cà chua", "2 quả", 45),
-            RecipeIngredient("Hành lá", "10 g", 3),
-            RecipeIngredient("Dầu ăn", "2 thìa cà phê", 70),
+            RecipeIngredient("Đậu hũ", "300 g"),
+            RecipeIngredient("Cà chua", "2 quả"),
+            RecipeIngredient("Hành lá", "10 g"),
+            RecipeIngredient("Dầu ăn", "2 thìa cà phê"),
         ),
         steps = listOf(
             "Thấm khô đậu hũ và cắt miếng vừa ăn. Thái nhỏ cà chua.",
@@ -95,10 +95,10 @@ internal val sampleRecipes = (listOf(
         minutes = 35,
         servings = 2,
         ingredients = listOf(
-            RecipeIngredient("Trứng gà", "3 quả", 230),
-            RecipeIngredient("Thịt heo bằm", "100 g", 200),
-            RecipeIngredient("Hành lá", "15 g", 5),
-            RecipeIngredient("Dầu ăn", "2 thìa cà phê", 70),
+            RecipeIngredient("Trứng gà", "3 quả"),
+            RecipeIngredient("Thịt heo bằm", "100 g"),
+            RecipeIngredient("Hành lá", "15 g"),
+            RecipeIngredient("Dầu ăn", "2 thìa cà phê"),
         ),
         steps = listOf(
             "Cắt nhỏ hành lá. Đánh trứng cùng hành và gia vị.",

@@ -12,7 +12,7 @@ internal enum class AppDestination(val route: String, val title: String) {
     FridgeManagement("fridge-management", "Quản lý nguyên liệu"),
     Recommendations("recipe-recommendations", "Món ăn phù hợp"),
     Create("create", "Tạo công thức"),
-    Utilities("utilities", "Nguyên liệu"),
+    Utilities("utilities", "Tiện ích"),
     NewIngredient("new-ingredient", "Thêm nguyên liệu mới"),
     ShoppingList("shopping-list", "Danh sách mua sắm"),
     RecipePreview("recipe-preview", "Xem trước công thức"),

@@ -18,8 +18,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.R
 import com.foodsocial.app.core.designsystem.RecipeEmpty
-import com.foodsocial.app.core.designsystem.SamplePhotoPlaceholder
-import com.foodsocial.app.core.designsystem.IngredientThumbnail
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.ingredientKey
@@ -51,7 +49,7 @@ internal fun SmartFridgeScreen(
 
     Column(Modifier.fillMaxSize().imePadding()) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(144.dp),
+            columns = GridCells.Fixed(2),
             state = gridState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
@@ -161,14 +159,7 @@ private fun IngredientTile(ingredient: Ingredient, owned: Boolean, selected: Boo
             Modifier.padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
-                IngredientThumbnail(
-                    ingredient.name, Modifier.fillMaxSize(), ingredient.catalogId, ingredient.id,
-                ) {
-                    SamplePhotoPlaceholder(ingredient.category.glyph, "Chưa có ảnh nguyên liệu", Modifier.size(54.dp))
-                }
-            }
-                        Text(
+            Text(
                 if (selected) "✓ ${ingredient.name}" else ingredient.name,
                 style = MaterialTheme.typography.titleSmall,
                 textAlign = TextAlign.Center,

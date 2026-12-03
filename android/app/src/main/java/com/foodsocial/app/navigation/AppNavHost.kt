@@ -12,11 +12,6 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.features.ai_assistant.AiAssistantScreen
 import com.foodsocial.app.features.ai_assistant.AiChatHistoryScreen
@@ -148,7 +143,7 @@ private fun CookMateNavigation(
     val filterStore = remember(accountKey) {
         FilterStore(context.getSharedPreferences("cookmate-filters-$accountKey", Context.MODE_PRIVATE))
     }
-    val guest = displayName == null
+    val guest = accountKey == GuestAccount
     val recipeAccount = accountKey.takeUnless { guest }
     val viewerId = recipeAccount?.let { "local-$it" }
     val profileName = displayName ?: guestDisplayName
@@ -189,18 +184,29 @@ private fun CookMateNavigation(
         mutableStateOf(FridgeInventory())
     }
     val favorites = favoriteIds.toSet()
-    val allRecipes = (myRecipes + sampleRecipes).map(personal.interactions::reviewed)
+    val originals = (personal.recipes + sampleRecipes).associateBy(Recipe::id)
+    val shares = communityStore.posts.filter { it.recipeShare }
+    val sharedRecipes = shares.mapNotNull { post ->
+        val original = (originals[post.recipeId] ?: post.sourceSnapshot)?.takeIf { it.isPublic || it.authorId == post.authorId }
+        val author = cooks.firstOrNull { it.id == post.authorId }
+        if (original == null || author == null) null else original.copy(
+            id = "shared-${post.id}", authorId = author.id, author = author.name,
+            localPhotoUri = post.photo ?: original.localPhotoUri, isPublic = !post.draft,
+            description = listOf("Công thức gốc: ${original.title} · ${original.author}", post.caption,
+                original.description).filter(String::isNotBlank).joinToString("\n\n"),
+            createdAt = post.date,
+        )
+    }
+    val allRecipes = (myRecipes.filter { it.isPublic } + sharedRecipes.filter { it.isPublic } + sampleRecipes)
+        .distinctBy(Recipe::id).map(personal.interactions::reviewed)
     val allergyNames = allergyCatalog.filter { it.id in allergyIds }.map { it.name }
     val allergyKeys = allergyNames.map(::ingredientKey).toSet()
-    val recipesById = remember(allRecipes, personal.recipes) {
-        (personal.recipes.filter { it.authorId != null && it.isPublic } + allRecipes).associateBy(Recipe::id)
-    }
-    val communityPosts = communityStore.posts.mapNotNull { post ->
-        recipesById[post.recipeId]?.let { post to it }
-    }
+    val recipesById = (personal.recipes.filter { it.isPublic || it.authorId == viewerId } + allRecipes).associateBy(Recipe::id)
     var afterDiscard by remember { mutableStateOf<(() -> Unit)?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    var loginRequired by remember { mutableStateOf(false) }
 
     fun notify(message: String) {
         snackbar.currentSnackbarData?.dismiss()
@@ -208,6 +214,7 @@ private fun CookMateNavigation(
     }
 
     fun toggleFavorite(recipe: Recipe) {
+        if (guest) { loginRequired = true; return }
         val saved = recipe.id !in favoriteIds
         favoriteIds = ArrayList(
             if (saved) favoriteIds + recipe.id else favoriteIds - recipe.id,
@@ -219,33 +226,13 @@ private fun CookMateNavigation(
         navController.navigate("public-profile/${android.net.Uri.encode(id)}") { launchSingleTop = true }
     }
 
-    fun openPost(post: CookingPost) {
-        navController.navigate("community-post/${post.id}") { launchSingleTop = true }
-    }
-
     fun changeFollow(id: String) {
-        if (viewerId == null) notify("Đăng nhập để theo dõi tác giả.")
+        if (viewerId == null) { loginRequired = true }
         else {
             followedAuthors = toggleFollow(followedAuthors, viewerId, id)
             profilePrefs.edit().putStringSet("followedAuthorIds", followedAuthors).apply()
         }
     }
-
-    val communityActions = CommunityActions(
-        viewerId, followedAuthors, favorites, cooks.associateBy { it.id }, ::openCook, ::openPost,
-        ::changeFollow,
-        { navController.navigate("${AppDestination.CookingGuide.route}/${it.id}?tab=community-post") },
-        { recipe ->
-            val plan = planRecipeShopping(recipe, fridge.ingredients)
-            if (plan.items.isNotEmpty()) {
-                personal.addShopping(plan.items)
-                navController.open(AppDestination.ShoppingList)
-            } else notify(if (plan.uncheckedCount > 0) "Cần kiểm tra định lượng hoặc đơn vị." else "Tủ lạnh đã đủ nguyên liệu.")
-        },
-        ::toggleFavorite,
-        { post -> if (viewerId != null) communityStore.like(post.id, viewerId) else notify("Đăng nhập để thích bài viết.") },
-        { post, text -> if (viewerId != null) communityStore.comment(post.id, viewerId, text) },
-    )
 
     fun openAuthor(recipe: Recipe) {
         recipe.authorId?.takeIf { id -> cooks.any { it.id == id } }?.let { id ->
@@ -291,6 +278,10 @@ private fun CookMateNavigation(
     }
 
     fun openTab(destination: AppDestination) {
+        if (guest && destination in listOf(AppDestination.Create, AppDestination.Fridge, AppDestination.Utilities)) {
+            loginRequired = true
+            return
+        }
         if (navController.currentDestination?.route == AppDestination.Create.route && destination != AppDestination.Create) {
             leaveDraft {
                 navController.popBackStack()
@@ -320,6 +311,7 @@ private fun CookMateNavigation(
     }
 
     fun signOut() {
+        accountKey = GuestAccount
         displayName = null
         nickname = null
         bio = null
@@ -339,8 +331,8 @@ private fun CookMateNavigation(
     }
 
     fun editAllergies() {
-        if (guest) notify("Đăng nhập để thiết lập dị ứng thực phẩm")
-        else navController.open(AppDestination.Allergies)
+        if (guest) { loginRequired = true }
+        else navController.navigate(AppDestination.Allergies.route) { launchSingleTop = true }
     }
 
     val aiFactory = remember(context, accountKey) {
@@ -352,18 +344,14 @@ private fun CookMateNavigation(
         }
     }
 
+    if (loginRequired) AlertDialog(
+        onDismissRequest = { loginRequired = false },
+        title = { Text("Đăng nhập CookMate") },
+        text = { Text("Đăng nhập để sử dụng tính năng này.") },
+        confirmButton = { TextButton(onClick = { loginRequired = false; returnToLogin() }) { Text("Đăng nhập") } },
+        dismissButton = { TextButton(onClick = { loginRequired = false }) { Text("Để sau") } },
+    )
     Scaffold(
-        floatingActionButton = {
-            if (route == AppDestination.Home.route) {
-                FloatingActionButton(
-                    onClick = { navController.open(AppDestination.AiAssistant) },
-                    modifier = Modifier.size(56.dp),
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) { Icon(Icons.Rounded.SmartToy, "Mở CookMate AI", Modifier.size(24.dp)) }
-            }
-        },
         containerColor = when (route) {
             null, AppDestination.Splash.route, AppDestination.Onboarding.route, AppDestination.Login.route ->
                 com.foodsocial.app.ui.theme.LoginCream
@@ -418,8 +406,9 @@ private fun CookMateNavigation(
                     guest = guest,
                     recipes = allRecipes,
                     publicRecipes = recipesById.values.toList(),
-                    posts = communityPosts,
-                    community = communityActions,
+                    cooks = cooks.associateBy { it.id },
+                    onLogin = { loginRequired = true },
+                    onOpenAi = { navController.open(AppDestination.AiAssistant) },
                     followedAuthors = followedAuthors,
                     favorites = favorites,
                     onSearch = { navController.open(AppDestination.Search) },
@@ -476,8 +465,6 @@ private fun CookMateNavigation(
                         following = cook.id in followedAuthors,
                         ownProfile = viewerId == cook.id,
                         onBack = { navController.popBackStack() },
-                        posts = communityPosts.filter { it.first.authorId == cook.id },
-                        onPost = ::openPost,
                         onFollow = { changeFollow(cook.id) },
                         onRecipe = { navController.navigate("${AppDestination.RecipeDetail.route}/${it.id}?tab=public-profile") },
                     )
@@ -523,9 +510,10 @@ private fun CookMateNavigation(
                         },
                         feedback = {
                             RecipeFeedback(recipe, accountKey.takeUnless { guest }, profileName, avatar, avatarUri,
-                                personal.interactions)
+                                personal.interactions, onLogin = { loginRequired = true })
                         },
-                        onShopping = {
+                        onShopping = shopping@{
+                            if (guest) { loginRequired = true; return@shopping }
                             val plan = planRecipeShopping(recipe, fridge.ingredients)
                             if (plan.items.isNotEmpty()) {
                                 personal.addShopping(plan.items)
@@ -546,8 +534,19 @@ private fun CookMateNavigation(
                     MissingRecipe { navController.popBackStack() }
                 } else {
                     CookingGuideScreen(recipe, onBack = { navController.popBackStack() }, onShare = {
-                        if (viewerId == null) notify("Đăng nhập để chia sẻ thành quả nấu ăn.")
+                        if (viewerId == null) loginRequired = true
                         else navController.navigate("share-cooking/${recipe.id}")
+                    }, onSaveDraft = {
+                        if (viewerId == null) loginRequired = true
+                        else {
+                            val source = shares.firstOrNull { "shared-${it.id}" == recipe.id }?.recipeId ?: recipe.id
+                            val existing = shares.firstOrNull { it.authorId == viewerId && it.recipeId == source }
+                            if (existing?.draft != false) communityStore.saveShare(viewerId, source,
+                                existing?.caption.orEmpty(), existing?.photo, draft = true,
+                                sourceSnapshot = originals[source]?.takeIf { it.authorId?.startsWith("local-") == true })
+                            navController.popBackStack(AppDestination.Home.route, false)
+                            switchTab(AppDestination.Profile)
+                        }
                     })
                 }
             }
@@ -741,35 +740,47 @@ private fun CookMateNavigation(
                 )
             }
             composable("share-cooking/{recipeId}") { entry ->
-                val recipe = recipesById[entry.arguments?.getString("recipeId")]
-                if (recipe == null || viewerId == null) MissingRecipe { navController.popBackStack() }
-                else ShareCookingScreen(ownCook, recipe, { navController.popBackStack() }) { caption, photo ->
-                    communityStore.publish(viewerId, recipe.id, caption, photo)
+                val id = entry.arguments?.getString("recipeId")
+                val share = shares.firstOrNull { "shared-${it.id}" == id }
+                val recipe = originals[share?.recipeId ?: id] ?: share?.sourceSnapshot
+                if (recipe == null || viewerId == null || (share?.draft == true && share.authorId != viewerId) ||
+                    (!recipe.isPublic && recipe.authorId != viewerId)) {
+                    MissingRecipe { navController.popBackStack() }
+                } else ShareCookingScreen(ownCook, recipe, { navController.popBackStack() }, share?.caption.orEmpty(), share?.photo) { caption, photo ->
+                    val saved = communityStore.saveShare(viewerId, recipe.id, caption, photo,
+                        sourceSnapshot = recipe.takeIf { it.authorId?.startsWith("local-") == true })
                     navController.popBackStack()
-                    openPost(communityStore.posts.first())
-                }
-            }
-            composable("community-post/{postId}") { entry ->
-                val item = communityPosts.firstOrNull { it.first.id == entry.arguments?.getString("postId") }
-                if (item == null) MissingRecipe { navController.popBackStack() }
-                else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                    RecipeHeader("Chi tiết bài đăng", onBack = { navController.popBackStack() })
-                    CommunityPost(item.first, item.second, communityActions, detail = true)
+                    navController.navigate("${AppDestination.RecipeDetail.route}/shared-$saved?tab=${AppDestination.Profile.route}") {
+                        launchSingleTop = true
+                    }
                 }
             }
             composable(AppDestination.Profile.route) {
-                PublicCookScreen(
+                if (guest) Column(
+                    Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
+                ) {
+                    com.foodsocial.app.core.designsystem.CookMateLogo(Modifier.size(88.dp), badge = true)
+                    Text("Chào mừng đến CookMate", style = MaterialTheme.typography.headlineSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Đăng nhập để lưu món yêu thích và quản lý công thức của bạn.",
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Button(onClick = ::returnToLogin, modifier = Modifier.fillMaxWidth()) { Text("Đăng nhập") }
+                    TextButton(onClick = { openTab(AppDestination.Home) }) { Text("Tiếp tục khám phá") }
+                } else PublicCookScreen(
                     ownCook.copy(followingCount = followedAuthors.size,
                         followersCount = previousCooks.all.values.filterIsInstance<String>().count { key ->
                             context.getSharedPreferences("cookmate-profile-$key", Context.MODE_PRIVATE)
                                 .getStringSet("followedAuthorIds", emptySet()).orEmpty().contains(viewerId)
                         }),
-                    myRecipes, false, true,
+                    myRecipes + sharedRecipes.filter { it.authorId == viewerId }, false, true,
                     onBack = { openTab(AppDestination.Home) },
                     onFollow = {},
-                    onRecipe = { openRecipe(it, AppDestination.Profile) },
-                    posts = communityPosts.filter { it.first.authorId == viewerId },
-                    onPost = ::openPost,
+                    onRecipe = {
+                        if (!it.isPublic) navController.navigate("share-cooking/${it.id}")
+                        else openRecipe(it, AppDestination.Profile)
+                    },
                     onEdit = { navController.open(AppDestination.EditProfile) },
                     onManagement = { navController.navigate("profile-management") },
                 )
@@ -786,7 +797,7 @@ private fun CookMateNavigation(
                     onFavorites = { navController.open(AppDestination.Favorites) },
                     onNotifications = { navController.open(AppDestination.Notifications) },
                     onSettings = { navController.open(AppDestination.Settings) },
-                    onAllergies = { navController.open(AppDestination.Allergies) },
+                    onAllergies = ::editAllergies,
                     onLogin = ::returnToLogin,
                 )
             }

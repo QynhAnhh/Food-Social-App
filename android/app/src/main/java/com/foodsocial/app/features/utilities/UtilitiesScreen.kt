@@ -18,7 +18,7 @@ internal fun UtilitiesScreen(onShopping: () -> Unit, onNewIngredient: () -> Unit
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Nguyên liệu", style = MaterialTheme.typography.headlineSmall)
+        Text("Tiện ích", style = MaterialTheme.typography.headlineSmall)
         UtilityCard("Danh sách mua sắm", "Quản lý nguyên liệu cần mua.", Icons.Rounded.ShoppingCart, onShopping)
         UtilityCard("Thêm nguyên liệu mới", "Bổ sung nguyên liệu chưa có trong hệ thống.",
             Icons.Rounded.AddCircle, onNewIngredient)

@@ -1,5 +1,7 @@
 # CookMate · Tiến độ hiện tại
 
+Phase 3.10 thay thế quyết định cũ về ảnh nguyên liệu, kcal, Cộng đồng và Bài đăng. Các thao tác tài khoản yêu cầu phiên đăng nhập. Build debug và 30/30 unit test đạt. Xem [báo cáo](PHASE_3_10_REPORT.md) và [UI Quality Review](FINAL_UI_UX_REVIEW.md).
+
 Phase 3.9 đã duyệt 196 ảnh ứng viên, tích hợp 57 ảnh mới và giữ 36 ảnh gốc. Hiện có 93/135 nguyên liệu có ảnh (68,9%), thuộc đủ 13 danh mục. [Báo cáo](INGREDIENT_IMAGES_REPORT.md) · [Checkpoint](INGREDIENT_IMAGES_CHECKPOINT.md).
 
 Phase 3.7 + 3.8 triển khai Trang cá nhân/Hồ sơ, chia sẻ thành quả cục bộ và ba tab Home. Debug build thành công và 30/30 unit test đạt. Emulator xác nhận đăng ảnh thành quả, hồ sơ công khai và cập nhật bảng tin khi theo dõi/bỏ theo dõi. Xem [Phase 3.7](PHASE_3_7_REPORT.md), [Phase 3.8](PHASE_3_8_REPORT.md) và [đối chiếu ảnh](DESIGN_COMPARISON_REPORT.md).
