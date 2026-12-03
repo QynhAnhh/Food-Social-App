@@ -1,6 +1,11 @@
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../../config/prisma';
-import { BadRequestError, NotFoundError, ErrorCodes } from '../../common/errors';
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  ErrorCodes,
+} from '../../common/errors';
 
 export interface CreateSavedFilterInput {
   name?: string;
@@ -39,6 +44,96 @@ export interface SavedFilterItem {
   updatedAt?: Date;
 }
 
+function normalizeNumberArray(values?: number[] | null): number[] {
+  if (!Array.isArray(values)) return [];
+  return Array.from(new Set(values.map(Number))).sort((a, b) => a - b);
+}
+
+function resolveDietaryIds(source: {
+  dietaryIds?: number[];
+  dietaryRegimeIds?: number[];
+}): number[] {
+  if (
+    Array.isArray(source.dietaryRegimeIds) &&
+    (source.dietaryRegimeIds.length > 0 ||
+      !Array.isArray(source.dietaryIds) ||
+      source.dietaryIds.length === 0)
+  ) {
+    return source.dietaryRegimeIds;
+  }
+  return source.dietaryIds ?? [];
+}
+
+function buildFilterConfigSignature(source: {
+  categoryId?: number | null;
+  dietaryIds?: number[];
+  dietaryRegimeIds?: number[];
+  excludedIngredientIds?: number[];
+  maxCookingTime?: number | null;
+  minRating?: number | null;
+  excludeAllergies?: boolean;
+  sortBy?: string | null;
+}): string {
+  return JSON.stringify({
+    categoryId: source.categoryId ?? null,
+    dietaryIds: normalizeNumberArray(resolveDietaryIds(source)),
+    excludedIngredientIds: normalizeNumberArray(source.excludedIngredientIds),
+    maxCookingTime: source.maxCookingTime ?? null,
+    minRating:
+      source.minRating !== undefined && source.minRating !== null
+        ? Number(source.minRating)
+        : null,
+    excludeAllergies: Boolean(source.excludeAllergies),
+    sortBy: source.sortBy || 'newest',
+  });
+}
+
+async function assertNoDuplicateSavedFilter(
+  db: any,
+  userId: string,
+  options: {
+    name?: string;
+    configSignature?: string;
+    excludeFilterId?: string;
+  },
+): Promise<void> {
+  const rawExisting = await db.savedFilter.findMany({
+    where: options.excludeFilterId
+      ? { userId, NOT: { id: options.excludeFilterId } }
+      : { userId },
+  });
+  const existingFilters: any[] = Array.isArray(rawExisting) ? rawExisting : [];
+
+  if (options.name !== undefined) {
+    const normalizedName = options.name.trim().toLowerCase();
+    const duplicateName = existingFilters.find((f) => {
+      const n1 = f.name?.trim().toLowerCase();
+      const n2 = f.filterName?.trim().toLowerCase();
+      return n1 === normalizedName || n2 === normalizedName;
+    });
+    if (duplicateName) {
+      throw new ConflictError(
+        'Tên bộ lọc đã tồn tại, vui lòng chọn tên khác.',
+        ErrorCodes.SAVED_FILTER_NAME_EXISTS,
+      );
+    }
+  }
+
+  if (options.configSignature !== undefined) {
+    const duplicateConfig = existingFilters.find(
+      (f) => buildFilterConfigSignature(f) === options.configSignature,
+    );
+    if (duplicateConfig) {
+      const existingName =
+        duplicateConfig.name || duplicateConfig.filterName || 'đã lưu';
+      throw new ConflictError(
+        `Cấu hình bộ lọc bị trùng với bộ lọc "${existingName}" đã lưu trước đó.`,
+        ErrorCodes.SAVED_FILTER_CONFIG_EXISTS,
+      );
+    }
+  }
+}
+
 /**
  * Tạo mới bộ lọc cá nhân
  */
@@ -53,6 +148,7 @@ export async function createSavedFilter(
   if (!rawName || !rawName.trim()) {
     throw new BadRequestError('Tên bộ lọc không được để trống.', ErrorCodes.VALIDATION_ERROR);
   }
+  const trimmedName = rawName.trim();
 
   const {
     categoryId,
@@ -85,6 +181,22 @@ export async function createSavedFilter(
       throw new NotFoundError('Một hoặc nhiều chế độ ăn không tồn tại.', ErrorCodes.DIETARY_REGIME_NOT_FOUND);
     }
   }
+
+  // Kiểm tra trùng tên hoặc trùng cấu hình bộ lọc của user trước khi cập nhật mặc định / tạo mới
+  const configSignature = buildFilterConfigSignature({
+    categoryId: categoryId ?? null,
+    dietaryIds: checkDietaryIds,
+    excludedIngredientIds,
+    maxCookingTime: maxCookingTime ?? null,
+    minRating: minRating ?? null,
+    excludeAllergies: Boolean(excludeAllergies),
+    sortBy: sortBy ?? null,
+  });
+
+  await assertNoDuplicateSavedFilter(db, userId, {
+    name: trimmedName,
+    configSignature,
+  });
 
   // Nếu đặt làm bộ lọc mặc định, reset các bộ lọc mặc định cũ của user
   if (isDefault) {
@@ -204,6 +316,72 @@ export async function updateSavedFilter(
     }
   }
 
+  const nextRawName =
+    data.filterName !== undefined
+      ? data.filterName
+      : data.name !== undefined
+        ? data.name
+        : undefined;
+  let trimmedName: string | undefined;
+  if (nextRawName !== undefined) {
+    trimmedName = nextRawName.trim();
+    if (!trimmedName) {
+      throw new BadRequestError(
+        'Tên bộ lọc không được để trống.',
+        ErrorCodes.VALIDATION_ERROR,
+      );
+    }
+  }
+
+  const hasConfigChanges =
+    data.categoryId !== undefined ||
+    data.dietaryIds !== undefined ||
+    data.dietaryRegimeIds !== undefined ||
+    data.excludedIngredientIds !== undefined ||
+    data.maxCookingTime !== undefined ||
+    data.minRating !== undefined ||
+    data.excludeAllergies !== undefined ||
+    data.sortBy !== undefined;
+
+  let configSignature: string | undefined;
+  if (hasConfigChanges) {
+    const nextDietaryIds =
+      data.dietaryRegimeIds !== undefined
+        ? data.dietaryRegimeIds
+        : data.dietaryIds !== undefined
+          ? data.dietaryIds
+          : resolveDietaryIds(existing);
+
+    configSignature = buildFilterConfigSignature({
+      categoryId:
+        data.categoryId !== undefined ? data.categoryId : existing.categoryId,
+      dietaryIds: nextDietaryIds,
+      excludedIngredientIds:
+        data.excludedIngredientIds !== undefined
+          ? data.excludedIngredientIds
+          : existing.excludedIngredientIds,
+      maxCookingTime:
+        data.maxCookingTime !== undefined
+          ? data.maxCookingTime
+          : existing.maxCookingTime,
+      minRating:
+        data.minRating !== undefined ? data.minRating : existing.minRating,
+      excludeAllergies:
+        data.excludeAllergies !== undefined
+          ? data.excludeAllergies
+          : existing.excludeAllergies,
+      sortBy: data.sortBy !== undefined ? data.sortBy : existing.sortBy,
+    });
+  }
+
+  if (trimmedName !== undefined || configSignature !== undefined) {
+    await assertNoDuplicateSavedFilter(db, userId, {
+      name: trimmedName,
+      configSignature,
+      excludeFilterId: filterId,
+    });
+  }
+
   if (data.isDefault === true) {
     await db.savedFilter.updateMany({
       where: { userId, isDefault: true, NOT: { id: filterId } },
@@ -212,8 +390,13 @@ export async function updateSavedFilter(
   }
 
   const updateData: any = { ...data };
-  if (data.name) updateData.filterName = data.name;
-  if (data.dietaryRegimeIds) updateData.dietaryIds = data.dietaryRegimeIds;
+  if (trimmedName !== undefined) {
+    if (data.name !== undefined) updateData.name = trimmedName;
+    updateData.filterName = trimmedName;
+  }
+  if (data.dietaryRegimeIds !== undefined) {
+    updateData.dietaryIds = data.dietaryRegimeIds;
+  }
 
   return db.savedFilter.update({
     where: { id: filterId },
