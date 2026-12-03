@@ -415,7 +415,9 @@ export async function deleteRecipeService(
 }
 
 /**
- * Cập nhật trạng thái công thức (DRAFT, PUBLISHED, HIDDEN)
+ * Cập nhật trạng thái công thức (DRAFT, PENDING_REVIEW, PUBLISHED, HIDDEN)
+ * - Tác giả chỉ được chuyển đổi các trạng thái của mình (như DRAFT <-> PUBLISHED)
+ * - Công thức đã bị ADMIN ẩn (HIDDEN) thì chỉ ADMIN mới có quyền mở lại
  */
 export async function updateRecipeStatusService(
   recipeId: string,
@@ -429,8 +431,21 @@ export async function updateRecipeStatusService(
   if (!recipe) {
     throw new NotFoundError('Không tìm thấy công thức.', ErrorCodes.RECIPE_NOT_FOUND);
   }
-  if (userId && recipe.authorId !== userId && userRole !== 'ADMIN') {
+  const isAdmin = userRole === 'ADMIN';
+  if (userId && recipe.authorId !== userId && !isAdmin) {
     throw new ForbiddenError('Bạn không có quyền thay đổi trạng thái công thức này.', ErrorCodes.FORBIDDEN_RESOURCE);
+  }
+  if (recipe.status === 'HIDDEN' && !isAdmin) {
+    throw new ForbiddenError(
+      'Công thức này đã bị quản trị viên ẩn, bạn không thể tự công khai hoặc thay đổi trạng thái.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+    );
+  }
+  if (status === 'HIDDEN' && !isAdmin) {
+    throw new ForbiddenError(
+      'Chỉ quản trị viên mới có quyền ẩn công thức. Vui lòng dùng trạng thái DRAFT để lưu nháp.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+    );
   }
   return db.recipe.update({
     where: { id: recipeId },
