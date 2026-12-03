@@ -6,6 +6,7 @@ import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.RecipeIngredient
 import com.foodsocial.app.domain.model.ShoppingItem
 import com.foodsocial.app.features.recipe_creation.RecipeDraft
+import com.foodsocial.app.features.recipe_creation.RecipeIngredientDraft
 import com.foodsocial.app.features.smart_fridge.FridgeInventory
 import org.junit.Assert.*
 import org.junit.Test
@@ -22,7 +23,7 @@ class PersonalCookingStateTest {
             minutes = "15",
             thumbnailUrl = "https://example.com/recipe.jpg",
             servings = "2",
-            ingredients = listOf(RecipeIngredient(" Trứng gà ", " 2 quả ")),
+            ingredients = listOf(RecipeIngredientDraft.fromRecipe(RecipeIngredient(" Trứng gà ", " 2 quả "))),
             steps = listOf(" Luộc "),
         )
         val recipe = requireNotNull(state.saveRecipe("Bếp mẫu"))
@@ -37,7 +38,7 @@ class PersonalCookingStateTest {
         val state = PersonalCookingState()
         val ownedDraft = RecipeDraft(
             title = "Món của tôi", minutes = "15", servings = "2",
-            ingredients = listOf(RecipeIngredient("Trứng gà", "2 quả", kcal = 100)),
+            ingredients = listOf(RecipeIngredientDraft.fromRecipe(RecipeIngredient("Trứng gà", "2 quả", kcal = 100))),
             steps = listOf("Luộc"),
         )
         state.draft = ownedDraft

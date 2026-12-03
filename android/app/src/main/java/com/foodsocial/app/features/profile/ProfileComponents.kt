@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -33,12 +35,12 @@ internal fun profileNameError(name: String): String? = when {
 }
 
 @Composable
-internal fun ProfileNameField(name: String, onChange: (String) -> Unit, error: String?, onDone: () -> Unit) {
+internal fun ProfileNameField(name: String, onChange: (String) -> Unit, error: String?, label: String = "Họ tên", onDone: () -> Unit) {
     OutlinedTextField(
         value = name,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Họ tên") },
+        label = { Text(label) },
         singleLine = true,
         shape = MaterialTheme.shapes.small,
         isError = error != null,
@@ -64,11 +66,15 @@ internal fun NicknameField(value: String, onChange: (String) -> Unit, error: Str
 }
 
 @Composable
-internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null, size: androidx.compose.ui.unit.Dp = 72.dp) {
+internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null, size: androidx.compose.ui.unit.Dp = 72.dp, neutral: Boolean = false) {
     val photo by rememberLocalPhoto(avatarUri)
     Surface(
         modifier = Modifier.size(size).semantics {
-            contentDescription = if (photo == null) "Ảnh đại diện: ${avatar.label}" else "Ảnh đại diện đã chọn"
+            contentDescription = when {
+                photo != null -> "Ảnh đại diện đã chọn"
+                neutral -> "Ảnh đại diện mặc định"
+                else -> "Ảnh đại diện: ${avatar.label}"
+            }
         },
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
@@ -78,7 +84,9 @@ internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null, size
             Image(image, null, contentScale = ContentScale.Crop)
         } else {
             Box(contentAlignment = Alignment.Center) {
-                Text(avatar.symbol, style = MaterialTheme.typography.headlineMedium)
+                if (neutral) Icon(Icons.Rounded.Person, null, Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Text(avatar.symbol, style = MaterialTheme.typography.headlineMedium)
             }
         }
     }

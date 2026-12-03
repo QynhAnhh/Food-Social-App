@@ -12,8 +12,16 @@ import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.toShoppingItem
 import com.foodsocial.app.data.local.sampleIngredients
 import java.net.URI
+import java.util.UUID
+import com.foodsocial.app.domain.model.parseShoppingQuantity
 
-internal data class StepMediaDraft(val image: Int? = null, val timer: String = "") {
+internal data class StepMediaDraft(
+    val image: Int? = null,
+    val timer: String = "",
+    val note: String = "",
+    val localPhotoUri: String? = null,
+    val id: String = UUID.randomUUID().toString(),
+) {
     val seconds: Int? get() = timer.trim().toIntOrNull()?.takeIf { it > 0 }
     val isValid: Boolean get() = timer.isBlank() || seconds != null
 }
@@ -23,10 +31,10 @@ internal data class RecipeDraft(
     val category: RecipeCategory = RecipeCategory.Family,
     val minutes: String = "",
     val servings: String = "",
-    val difficulty: RecipeDifficulty = RecipeDifficulty.Easy,
+    val difficulty: RecipeDifficulty? = null,
     val image: Int? = null,
     val thumbnailUrl: String = "",
-    val ingredients: List<RecipeIngredient> = emptyList(),
+    val ingredients: List<RecipeIngredientDraft> = emptyList(),
     val steps: List<String> = emptyList(),
     val description: String = "",
     val dietaryRegimes: Set<DietaryRegime> = emptySet(),
@@ -51,6 +59,13 @@ internal data class RecipeDraft(
     val isValid: Boolean get() = title.isNotBlank() && validMinutes != null &&
         validServings != null && validThumbnail && validIngredients && validSteps
 
+    fun addStep(): RecipeDraft = copy(steps = steps + "", stepMedia = stepMedia + (steps.size to StepMediaDraft()))
+
+    fun removeStep(index: Int): RecipeDraft = copy(
+        steps = steps.filterIndexed { i, _ -> i != index },
+        stepMedia = stepMedia.filterKeys { it != index }.mapKeys { (i, _) -> if (i > index) i - 1 else i },
+    )
+
     companion object {
         fun fromRecipe(recipe: Recipe) = RecipeDraft(
             title = recipe.title,
@@ -60,12 +75,14 @@ internal data class RecipeDraft(
             difficulty = recipe.difficulty,
             image = recipe.image,
             thumbnailUrl = recipe.thumbnailUrl.orEmpty(),
-            ingredients = recipe.ingredients,
+            ingredients = recipe.ingredients.map(RecipeIngredientDraft::fromRecipe),
             steps = recipe.steps,
             description = recipe.description,
             dietaryRegimes = recipe.dietaryRegimes,
-            stepMedia = recipe.stepMedia.mapValues { (_, media) ->
-                StepMediaDraft(media.image, media.timerSeconds?.toString().orEmpty())
+            stepMedia = recipe.steps.indices.associateWith { index ->
+                val media = recipe.stepMedia[index]
+                StepMediaDraft(media?.image, media?.timerSeconds?.toString().orEmpty(),
+                    media?.note.orEmpty(), media?.localPhotoUri)
             },
             catalogCategory = recipe.catalogCategory,
             localPhotoUri = recipe.localPhotoUri,
@@ -89,24 +106,58 @@ internal data class RecipeDraft(
             steps = steps.map(String::trim),
             description = description.trim(),
             dietaryRegimes = dietaryRegimes,
-            stepMedia = stepMedia.mapValues { (_, media) -> RecipeStepMedia(media.image, media.seconds) },
+            stepMedia = stepMedia.mapValues { (_, media) -> RecipeStepMedia(media.image, media.seconds, media.note.trim().ifBlank { null }, media.localPhotoUri) },
             createdAt = System.currentTimeMillis(),
             catalogCategory = catalogCategory ?: category.defaultCatalogCategory,
         )
     }
 }
 
-internal fun normalizeDraftIngredient(line: RecipeIngredient): RecipeIngredient? {
-    val catalog = sampleIngredients.firstOrNull { ingredientKey(it.name) == ingredientKey(line.name) }
-        ?.takeIf { it.catalogId != null } ?: return null
-    val item = line.toShoppingItem()
-    val quantity = item.quantity ?: return null
-    if (item.unit.isNotBlank() && ingredientKey(item.unit) != ingredientKey(catalog.unit)) return null
+
+internal data class RecipeIngredientDraft(
+    val name: String = "",
+    val quantity: String = "",
+    val unit: String = "",
+    val note: String = "",
+    val original: RecipeIngredient? = null,
+) {
+    companion object {
+        fun fromRecipe(line: RecipeIngredient): RecipeIngredientDraft {
+            val item = line.toShoppingItem()
+            return RecipeIngredientDraft(
+                line.name, item.quantity?.stripTrailingZeros()?.toPlainString().orEmpty(),
+                item.unit.ifBlank { catalogIngredient(line.name)?.unit.orEmpty() },
+                line.note.orEmpty(), line,
+            )
+        }
+    }
+}
+
+internal fun catalogIngredient(name: String) = sampleIngredients.firstOrNull {
+    it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
+}
+
+internal fun recipeQuantity(value: String) = value.trim().takeIf {
+    it.matches(Regex("[0-9]+([.,][0-9]+)?"))
+}?.let(::parseShoppingQuantity)
+
+internal fun normalizeDraftIngredient(line: RecipeIngredientDraft): RecipeIngredient? {
+    val catalog = catalogIngredient(line.name) ?: return null
+    val unit = line.unit.ifBlank { catalog.unit }
+    val quantity = recipeQuantity(line.quantity) ?: return null
+    val original = line.original
+    val previous = original?.let(RecipeIngredientDraft::fromRecipe)
+    val note = line.note.trim().ifBlank { null }
+    if (previous != null && ingredientKey(previous.name) == ingredientKey(line.name) &&
+        recipeQuantity(previous.quantity)?.compareTo(quantity) == 0 && ingredientKey(previous.unit) == ingredientKey(unit)) {
+        if (original.catalogId == catalog.catalogId) return original.copy(note = note)
+        return RecipeIngredient(catalog.name, "${quantity.stripTrailingZeros().toPlainString()} ${unit}",
+            kcal = original.kcal, catalogId = catalog.catalogId, note = note)
+    }
     return RecipeIngredient(
         name = catalog.name,
-        amount = "${quantity.stripTrailingZeros().toPlainString()} ${catalog.unit}",
-        kcal = line.kcal,
+        amount = "${quantity.stripTrailingZeros().toPlainString()} ${unit}",
         catalogId = catalog.catalogId,
-        note = line.note?.trim()?.ifBlank { null },
+        note = note,
     )
 }

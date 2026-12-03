@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.foodsocial.app.domain.model.*
 import com.foodsocial.app.features.recipe_creation.RecipeDraft
-import com.foodsocial.app.features.recipe_creation.normalizeDraftIngredient
 import java.util.UUID
 
 internal data class RecipeEdit(val recipeId: String, val original: RecipeDraft, val draft: RecipeDraft)
@@ -58,6 +57,10 @@ internal class PersonalCookingState : ViewModel() {
 
     fun recipesFor(account: String?): List<Recipe> = recipes.filter { recipeOwners[it.id] == account }
 
+    fun renameRecipeAuthor(account: String?, name: String) {
+        recipes = recipes.map { if (recipeOwners[it.id] == account) it.copy(author = name) else it }
+    }
+
     private fun ownedRecipe(id: String, account: String?): Recipe? =
         if (account != null && recipeOwners[id] == account) recipes.firstOrNull { it.id == id } else null
 
@@ -80,18 +83,12 @@ internal class PersonalCookingState : ViewModel() {
         val edit = recipeEdit ?: return null
         val original = ownedRecipe(edit.recipeId, account) ?: return null
         val updated = edit.draft.toRecipe(original.id, original.author) ?: return null
-        val previousIngredients = original.ingredients.associate { line ->
-            normalizeDraftIngredient(line)?.let { it.catalogId to it.amount } to line.kcal
-        }
         return updated.copy(
             createdAt = original.createdAt,
             followedAuthor = original.followedAuthor,
             rating = original.rating,
             ratingCount = original.ratingCount,
             averageRating = original.averageRating,
-            ingredients = updated.ingredients.map { line ->
-                line.copy(kcal = previousIngredients[line.catalogId to line.amount])
-            },
         )
     }
 

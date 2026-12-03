@@ -32,7 +32,9 @@ internal fun SamplePhotoCredits(onDismiss: () -> Unit) {
                             Text(photo[4], style = MaterialTheme.typography.bodyMedium)
                             Text(photo[5], style = MaterialTheme.typography.bodyMedium)
                             Text(photo[9], style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { uriHandler.openUri(photo[6]) }) { Text("Ảnh gốc") }
+                            if (photo[6].isNotBlank()) {
+                                TextButton(onClick = { uriHandler.openUri(photo[6]) }) { Text("Ảnh gốc") }
+                            }
                             if (photo[8].isNotBlank()) {
                                 TextButton(onClick = { uriHandler.openUri(photo[8]) }) { Text(photo[7]) }
                             } else {

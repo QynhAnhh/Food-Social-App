@@ -52,7 +52,12 @@ internal enum class CatalogRecipeCategory(val id: Int, val slug: String, val lab
 internal val RecipeCategory.defaultCatalogCategory: CatalogRecipeCategory
     get() = if (this == RecipeCategory.Dessert) CatalogRecipeCategory.Dessert else CatalogRecipeCategory.Main
 
-internal data class RecipeStepMedia(val image: Int? = null, val timerSeconds: Int? = null)
+internal data class RecipeStepMedia(
+    val image: Int? = null,
+    val timerSeconds: Int? = null,
+    val note: String? = null,
+    val localPhotoUri: String? = null,
+)
 
 internal data class Recipe(
     val id: String,
@@ -61,7 +66,7 @@ internal data class Recipe(
     val author: String,
     val rating: String? = null,
     val category: RecipeCategory,
-    val difficulty: RecipeDifficulty,
+    val difficulty: RecipeDifficulty?,
     val minutes: Int,
     val servings: Int,
     val ingredients: List<RecipeIngredient>,

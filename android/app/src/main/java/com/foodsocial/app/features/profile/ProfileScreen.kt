@@ -46,7 +46,7 @@ internal fun ProfileScreen(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProfileAvatar(avatar, avatarUri)
+                    ProfileAvatar(avatar, avatarUri, neutral = true)
                     Column(Modifier.weight(1f)) {
                         Text(displayName, style = MaterialTheme.typography.titleLarge)
                         nickname?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium) }

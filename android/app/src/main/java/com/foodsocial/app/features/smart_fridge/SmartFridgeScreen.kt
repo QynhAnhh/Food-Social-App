@@ -61,11 +61,11 @@ internal fun SmartFridgeScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Image(
-                        painter = painterResource(R.drawable.fridge_banner),
+                        painter = painterResource(R.drawable.tulanh),
                         contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp).aspectRatio(3f)
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp).aspectRatio(696f / 222f)
                             .clip(MaterialTheme.shapes.large),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                     )
                     Text("Bạn đang có những nguyên liệu nào?", style = MaterialTheme.typography.titleLarge)
                     PrimaryTabRow(selectedTabIndex = if (inFridge) 1 else 0) {

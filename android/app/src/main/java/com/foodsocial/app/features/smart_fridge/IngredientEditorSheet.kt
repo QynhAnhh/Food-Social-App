@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.CookMateButton
+import com.foodsocial.app.core.designsystem.IngredientUnitPicker
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.parseShoppingQuantity
@@ -74,7 +75,7 @@ internal fun IngredientEditorSheet(
             OutlinedTextField(
                 value = quantity,
                 onValueChange = { quantity = it },
-                label = { Text("Số lượng ($unit)") },
+                label = { Text("Số lượng") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.small,
                 singleLine = true,
@@ -82,6 +83,7 @@ internal fun IngredientEditorSheet(
                 isError = submitted && parsedQuantity == null,
                 supportingText = { if (submitted && parsedQuantity == null) Text("Nhập số lượng lớn hơn 0.") },
             )
+            if (target != null) IngredientUnitPicker(unit, {}, options = listOf(unit))
             OutlinedTextField(
                 value = expiry,
                 onValueChange = { expiry = it },

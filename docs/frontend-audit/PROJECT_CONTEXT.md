@@ -26,3 +26,10 @@ Avatar dùng thư mục riêng lâu dài. Ảnh công thức chọn từ thiết
 ## Giai đoạn 3 · Android cục bộ
 
 Công thức cá nhân gắn ID tài khoản mô phỏng trong ViewModel. Tạo và chỉnh sửa có bản nháp độc lập. Sửa giữ ID công thức và các màn đọc cùng state. Preset SharedPreferences giữ ID, một mặc định và lựa chọn dị ứng tường minh. Xóa hàng loạt Đi chợ chỉ loại mục đã mua. Dữ liệu công thức và Đi chợ vẫn theo vòng đời state cục bộ trong phiên. Chưa tích hợp API. Cách lưu nhiều nguồn Đi chợ chờ chốt do controller và schema khác nhau. [Báo cáo](PHASE_3_REPORT.md).
+## Phase 3.1 · Phản hồi nhóm trưởng
+
+Home tách Đang theo dõi theo tài khoản mẫu và Đề xuất. Form dùng danh mục Backend, đơn vị chuẩn nguyên liệu, số lượng thập phân và ảnh Photo Picker. Công thức mới chưa có độ khó. Bước giữ timerSeconds, ghi chú và URI ảnh trong state Android. Hồ sơ giữ khóa tài khoản khi sửa nickname và cập nhật tác giả trên món cá nhân. [Báo cáo](PHASE_3_1_REPORT.md).
+
+## Phase 3.4 · Ảnh công thức
+
+RecipeImage dùng ảnh URI cục bộ, thumbnail HTTPS, drawable mẫu và placeholder. Ảnh mẫu đóng gói offline, ghi nguồn tại sample-photo-credits.tsv. Chưa nối API công thức. [Báo cáo](RECIPE_IMAGES_REPORT.md).

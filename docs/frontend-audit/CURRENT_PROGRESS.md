@@ -1,5 +1,21 @@
 # CookMate · Tiến độ hiện tại
 
+## Phase 3.4 · Ảnh công thức
+
+Đã liên kết ảnh cho 45/45 món mẫu, gồm 2 ảnh Wikimedia Commons và 43 minh họa mới. RecipeImage hỗ trợ URI, URL HTTPS, drawable và placeholder. Build debug thành công, 27/27 unit test đạt, emulator xác nhận ảnh đóng gói và placeholder khi offline. [Báo cáo](RECIPE_IMAGES_REPORT.md) · [Checkpoint](RECIPE_IMAGES_CHECKPOINT.md)
+
+## Phase 3.3 · Chờ nghiệm thu
+
+Đã triển khai CookMate AI với FAB trên Home, chat mẫu, lịch sử trên thiết bị và Photo Picker để xem trước. Build debug thành công, 25/25 unit test đạt. Emulator đã kiểm tra chat, lịch sử, ảnh, IME và các điểm vào trước đó. AI Python và Backend chưa tích hợp. [Báo cáo](PHASE_3_3_REPORT.md) · [Checkpoint](PHASE_3_3_CHECKPOINT.md)
+
+## Phase 3.2 · Chờ nghiệm thu
+
+Đã bổ sung dropdown đơn vị dùng chung, đổi tab thành Nguyên liệu, thêm đề xuất nguyên liệu lưu trên thiết bị và thay ba ảnh được cung cấp. Tủ lạnh giữ đơn vị chuẩn theo danh mục. Build debug thành công, 22/22 unit test đạt. [Báo cáo](PHASE_3_2_REPORT.md) · [Checkpoint](PHASE_3_2_CHECKPOINT.md)
+
+## Phase 3.1 · Chờ nghiệm thu
+
+Đã cập nhật hai tab Home, chi tiết và đánh giá, form công thức/nguyên liệu/bước nấu, và chỉnh sửa hồ sơ. Build debug thành công và 21/21 unit test đạt. Backend sạch, API vẫn dùng phạm vi cục bộ. [Báo cáo](PHASE_3_1_REPORT.md) · [Checkpoint](PHASE_3_1_CHECKPOINT.md)
+
 ## Giai đoạn 3 · Chờ nghiệm thu
 
 Android có sửa/xóa công thức theo chủ sở hữu cục bộ, quản lý preset đã lưu và xóa hàng loạt mục đã mua. Build debug thành công, 19/19 unit test đạt. Chưa tích hợp API thật. Cần chốt hợp đồng nguồn nhiều công thức trong Đi chợ. [Báo cáo](PHASE_3_REPORT.md) · [Checkpoint](PHASE_3_CHECKPOINT.md)
@@ -27,4 +43,3 @@ Frontend Cleanup đã hoàn thành trên nhánh `feature/ui-food-screen` tại H
 Sau giai đoạn 2 có 27 route, UI theo điểm vào **19/28 (67,86%)**, UI đầy đủ **5/28 (17,86%)**, tích hợp API **0/28**. Đây là kết quả bàn giao với dữ liệu mẫu. [Báo cáo giai đoạn 1](PHASE_1_REPORT.md) · [Báo cáo giai đoạn 2 và ảnh](PHASE_2_REPORT.md) · [Ma trận](FRONTEND_BACKEND_COVERAGE.md).
 
 Lượt cập nhật này chỉ thiết lập bộ nhớ dự án và kiểm tra Git; kết quả build ở trên lấy từ báo cáo bàn giao. Việc kế tiếp nằm trong [NEXT_TASKS.md](NEXT_TASKS.md).
-

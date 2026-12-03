@@ -10,9 +10,11 @@ internal enum class HomeRecipeSection(val title: String) {
     Quick("Món dưới 30 phút"),
     Discover("Khám phá thêm");
 
-    fun recipesFrom(recipes: List<Recipe>, following: Boolean): List<Recipe> {
-        val feed = if (following) {
-            recipes.filter { it.followedAuthor }.ifEmpty { recipes }.sortedByDescending { it.createdAt }
+    fun titleFor(following: Boolean): String = if (following && this == Recommended) "Món từ người đang theo dõi" else title
+
+    fun recipesFrom(recipes: List<Recipe>, followedAuthors: Set<String>?): List<Recipe> {
+        val feed = if (followedAuthors != null) {
+            recipes.filter { it.author in followedAuthors }.sortedByDescending { it.createdAt }
         } else recipes
         return when (this) {
             Recommended -> feed

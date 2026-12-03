@@ -1,5 +1,6 @@
 package com.foodsocial.app.features.profile
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.foodsocial.app.core.media.LocalPhotoType
 import com.foodsocial.app.core.media.storeLocalPhoto
@@ -11,8 +12,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +28,6 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun EditProfileScreen(
     initialName: String,
-    initialAvatar: SampleAvatar,
     initialAvatarUri: String?,
     initialNickname: String?,
     initialBio: String?,
@@ -38,7 +36,6 @@ internal fun EditProfileScreen(
     onSave: (ProfileEdits) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
-    var avatar by rememberSaveable { mutableStateOf(initialAvatar) }
     var avatarUri by rememberSaveable { mutableStateOf(initialAvatarUri) }
     var avatarError by rememberSaveable { mutableStateOf<String?>(null) }
     var checkingPhoto by remember { mutableStateOf(false) }
@@ -64,6 +61,7 @@ internal fun EditProfileScreen(
     var bio by rememberSaveable { mutableStateOf(initialBio.orEmpty()) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     val error = profileNameError(name)
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val nicknameError = when {
         guest || nickname == initialNickname -> null
         nicknameEditError(nickname) != null -> nicknameEditError(nickname)
@@ -71,10 +69,15 @@ internal fun EditProfileScreen(
         else -> null
     }
     val bioError = profileBioError(bio)
+    val leave: () -> Unit = {
+        if (name != initialName || nickname != initialNickname.orEmpty() ||
+            bio != initialBio.orEmpty() || avatarUri != initialAvatarUri) confirmDiscard = true else onBack()
+    }
+    BackHandler(onBack = leave)
     val save = {
         submitted = true
         if (!checkingPhoto && error == null && nicknameError == null && bioError == null) {
-            onSave(ProfileEdits(name.trim(), nickname.takeUnless { guest }, bio.ifBlank { null }, avatar, avatarUri))
+            onSave(ProfileEdits(name.trim(), nickname.takeUnless { guest }, bio.ifBlank { null }, SampleAvatar.Chef, avatarUri))
         }
     }
 
@@ -82,13 +85,15 @@ internal fun EditProfileScreen(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RecipeHeader("Chỉnh sửa hồ sơ", onBack)
+        RecipeHeader("Chỉnh sửa hồ sơ", leave)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ProfileAvatar(avatar, avatarUri)
-            IconButton(
+            ProfileAvatar(SampleAvatar.Chef, avatarUri, neutral = true)
+            Spacer(Modifier.width(12.dp))
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = !checkingPhoto,
-            ) { Icon(Icons.Rounded.PhotoCamera, "Chọn ảnh đại diện từ thiết bị") }
+            ) { Text("Thay đổi ảnh đại diện") }
         }
         Text(
             avatarError ?: if (checkingPhoto) "Đang kiểm tra ảnh…" else "JPG, PNG hoặc WebP · tối đa 5 MB.",
@@ -97,9 +102,9 @@ internal fun EditProfileScreen(
             color = if (avatarError == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
         )
-        ProfileNameField(name, { name = it }, error.takeIf { submitted }, onDone = save)
+        ProfileNameField(name, { name = it }, error.takeIf { submitted }, onDone = save, label = "Họ và tên")
         if (!guest) {
-            NicknameField(nickname, { nickname = it }, nicknameError.takeIf { submitted }, "3–20 ký tự khi thay đổi nickname.")
+            NicknameField(nickname, { nickname = it }, nicknameError.takeIf { submitted }, "3–20 ký tự khi thay đổi. Kiểm tra khả dụng chỉ dùng dữ liệu mẫu.")
             OutlinedTextField(
                 value = bio,
                 onValueChange = { bio = it },
@@ -111,21 +116,16 @@ internal fun EditProfileScreen(
                 shape = MaterialTheme.shapes.small,
             )
         }
-        Text("Ảnh đại diện mẫu", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SampleAvatar.entries.forEach { item ->
-                FilterChip(
-                    selected = item == avatar && avatarUri == null,
-                    enabled = !checkingPhoto,
-                    onClick = {
-                        avatar = item
-                        avatarUri = null
-                        avatarError = null
-                    },
-                    label = { Text("${item.symbol} ${item.label}") },
-                )
-            }
-        }
         CookMateButton("Lưu hồ sơ", save, Modifier.fillMaxWidth(), enabled = !checkingPhoto)
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            shape = MaterialTheme.shapes.medium,
+            title = { Text("Bỏ thay đổi hồ sơ?") },
+            text = { Text("Các thay đổi chưa lưu sẽ mất.") },
+            confirmButton = { TextButton(onClick = onBack) { Text("Bỏ thay đổi") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Tiếp tục sửa") } },
+        )
     }
 }

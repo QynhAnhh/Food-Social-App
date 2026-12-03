@@ -62,7 +62,8 @@ internal fun CookingGuideScreen(recipe: Recipe, onBack: () -> Unit) {
                     Text("Bước ${step + 1} / $total", style = MaterialTheme.typography.titleLarge)
                     Text(recipe.steps[step], style = MaterialTheme.typography.bodyLarge)
                     recipe.stepMedia[step]?.let { media ->
-                        media.image?.let { CookMateArtwork(it, Modifier.fillMaxWidth().heightIn(max = 160.dp)) }
+                        media.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        RecipeStepPhoto(media)
                         media.timerSeconds?.let { seconds -> key(step) { CookingTimer(seconds) } }
                     }
                 }

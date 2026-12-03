@@ -51,15 +51,12 @@ internal fun RecipeFeedback(
             { interactions.submitReview(recipe.id, account, stars, comment) }, enabled = stars in 1..5,
         )
     } else Text("Đăng nhập để đánh giá và nhận xét.")
-    HorizontalDivider()
-    Text("Đánh giá cộng đồng", style = MaterialTheme.typography.titleLarge)
-    if (reviews.isEmpty()) Text("Chưa có đánh giá trong phiên")
     reviews.forEach { item ->
         key(item.account) {
             val own = item.account == account
             Card(shape = MaterialTheme.shapes.medium) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileAvatar(if (own) avatar else SampleAvatar.Chef, avatarUri.takeIf { own }, size = 40.dp)
+                    ProfileAvatar(if (own) avatar else SampleAvatar.Chef, avatarUri.takeIf { own }, size = 40.dp, neutral = true)
                     Column(Modifier.weight(1f)) {
                         Text(if (own) displayName ?: item.account else item.account, style = MaterialTheme.typography.titleSmall)
                         Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.createdAt)),

@@ -7,8 +7,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.dp
+import com.foodsocial.app.features.ai_assistant.AiAssistantScreen
+import com.foodsocial.app.features.ai_assistant.AiChatHistoryScreen
+import com.foodsocial.app.features.ai_assistant.AiAssistantViewModel
+import com.foodsocial.app.features.ai_assistant.AiChatHistoryStore
+import com.foodsocial.app.features.ai_assistant.MockAiChatRepository
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -59,6 +71,8 @@ import com.foodsocial.app.features.smart_fridge.RecipeRecommendationsScreen
 import com.foodsocial.app.features.smart_fridge.SmartFridgeScreen
 import com.foodsocial.app.features.utilities.PersonalCookingState
 import com.foodsocial.app.features.utilities.UtilitiesScreen
+import com.foodsocial.app.features.utilities.NewIngredientScreen
+import com.foodsocial.app.features.utilities.ingredientProposalNameError
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.UUID
@@ -102,7 +116,7 @@ private fun CookMateNavigation(
             it.route == currentEntry?.arguments?.getString(SourceTab)
         } ?: AppDestination.Home
         AppDestination.FridgeManagement.route, AppDestination.Recommendations.route -> AppDestination.Fridge
-        AppDestination.ShoppingList.route -> AppDestination.Utilities
+        AppDestination.ShoppingList.route, AppDestination.NewIngredient.route -> AppDestination.Utilities
         AppDestination.MyRecipes.route, AppDestination.EditProfile.route,
         AppDestination.Notifications.route, AppDestination.Settings.route,
         AppDestination.Allergies.route -> AppDestination.Profile
@@ -130,6 +144,9 @@ private fun CookMateNavigation(
     val cooks = remember { publicCooks(sampleRecipes) }
     val guest = displayName == null
     val recipeAccount = accountKey.takeUnless { guest }
+    val followedAuthors = if (recipeAccount == "bep_nha") {
+        sampleRecipes.filter { it.followedAuthor }.map { it.author }.toSet()
+    } else emptySet()
     val myRecipes = personal.recipesFor(recipeAccount)
     val profileName = displayName ?: guestDisplayName
     val notifications = remember { sampleNotifications() }
@@ -250,7 +267,27 @@ private fun CookMateNavigation(
         else navController.open(AppDestination.Allergies)
     }
 
+    val aiFactory = remember(context, accountKey) {
+        viewModelFactory {
+            initializer {
+                val preferences = context.getSharedPreferences("cookmate-ai-history-$accountKey", Context.MODE_PRIVATE)
+                AiAssistantViewModel(MockAiChatRepository(), AiChatHistoryStore(preferences))
+            }
+        }
+    }
+
     Scaffold(
+        floatingActionButton = {
+            if (route == AppDestination.Home.route) {
+                FloatingActionButton(
+                    onClick = { navController.open(AppDestination.AiAssistant) },
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) { Icon(Icons.Rounded.SmartToy, "Mở CookMate AI", Modifier.size(24.dp)) }
+            }
+        },
         containerColor = when (route) {
             null, AppDestination.Splash.route, AppDestination.Onboarding.route, AppDestination.Login.route ->
                 com.foodsocial.app.ui.theme.LoginCream
@@ -304,6 +341,7 @@ private fun CookMateNavigation(
                     displayName = profileName,
                     guest = guest,
                     recipes = allRecipes,
+                    followedAuthors = followedAuthors,
                     favorites = favorites,
                     onSearch = { navController.open(AppDestination.Search) },
                     onFilter = { navController.open(AppDestination.SearchFilters) },
@@ -315,6 +353,19 @@ private fun CookMateNavigation(
                     onOpenRecipe = { openRecipe(it) },
                     onToggleFavorite = ::toggleFavorite,
                 )
+            }
+            composable(AppDestination.AiAssistant.route) { entry ->
+                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = entry, factory = aiFactory)
+                AiAssistantScreen(
+                    model,
+                    onBack = { navController.popBackStack() },
+                    onHistory = { navController.open(AppDestination.AiChatHistory) },
+                )
+            }
+            composable(AppDestination.AiChatHistory.route) { entry ->
+                val chatEntry = remember(entry) { navController.getBackStackEntry(AppDestination.AiAssistant.route) }
+                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = chatEntry, factory = aiFactory)
+                AiChatHistoryScreen(model, onBack = { navController.popBackStack() })
             }
             composable(AppDestination.Categories.route) {
                 RecipeCategoriesScreen(
@@ -354,9 +405,11 @@ private fun CookMateNavigation(
             composable("${AppDestination.HomeSection.route}/{$SectionName}/{$Following}") { entry ->
                 val section = HomeRecipeSection.entries.firstOrNull { it.name == entry.arguments?.getString(SectionName) }
                 val following = entry.arguments?.getString(Following) == "true"
-                val recipes = remember(section, following, allRecipes) { section?.recipesFrom(allRecipes, following).orEmpty() }
+                val recipes = remember(section, following, allRecipes, followedAuthors) {
+                    section?.recipesFrom(allRecipes, followedAuthors.takeIf { following }).orEmpty()
+                }
                 SearchScreen(recipes, favorites, false, { navController.popBackStack() }, { openRecipe(it) }, ::toggleFavorite, filterStore,
-                    title = section?.title ?: AppDestination.HomeSection.title, allergyKeys = allergyKeys, allergyIds = allergyIds.toSet(),
+                    title = section?.titleFor(following) ?: AppDestination.HomeSection.title, allergyKeys = allergyKeys, allergyIds = allergyIds.toSet(),
                     allergyNames = allergyNames, canEditAllergies = !guest, onEditAllergies = ::editAllergies)
             }
             composable(recipeDetailRoute) { entry ->
@@ -388,7 +441,7 @@ private fun CookMateNavigation(
                             notify(when {
                                 plan.uncheckedCount > 0 -> "Có ${plan.uncheckedCount} nguyên liệu cần kiểm tra định lượng hoặc đơn vị."
                                 plan.items.isEmpty() -> "Tủ lạnh đã đủ nguyên liệu."
-                                else -> "Đã thêm nguyên liệu còn thiếu vào Đi chợ."
+                                else -> "Đã thêm nguyên liệu còn thiếu vào danh sách mua sắm."
                             })
                         },
                     )
@@ -461,7 +514,6 @@ private fun CookMateNavigation(
             composable(AppDestination.Create.route) {
                 RecipeCreationScreen(
                     draft = personal.draft,
-                    photoChoices = sampleRecipes,
                     onChange = { personal.draft = it },
                     onBack = { leaveDraft { navController.popBackStack() } },
                     onPreview = { navController.open(AppDestination.RecipePreview) },
@@ -495,7 +547,6 @@ private fun CookMateNavigation(
                 } else {
                     RecipeCreationScreen(
                         draft = edit.draft,
-                        photoChoices = sampleRecipes,
                         onChange = personal::changeRecipeEdit,
                         onBack = {
                             val leave = {
@@ -551,6 +602,27 @@ private fun CookMateNavigation(
             composable(AppDestination.Utilities.route) {
                 UtilitiesScreen(
                     onShopping = { navController.open(AppDestination.ShoppingList) },
+                    onNewIngredient = { navController.open(AppDestination.NewIngredient) },
+                )
+            }
+            composable(AppDestination.NewIngredient.route) {
+                val proposals = remember(context) {
+                    context.getSharedPreferences("cookmate-ingredient-proposals", Context.MODE_PRIVATE)
+                }
+                val catalogNames = remember { sampleIngredients.map { ingredientKey(it.name) }.toSet() }
+                NewIngredientScreen(
+                    usedNames = catalogNames + proposals.all.keys,
+                    onBack = { navController.popBackStack() },
+                    onSave = { proposal ->
+                        val key = ingredientKey(proposal.name)
+                        val valid = ingredientProposalNameError(proposal.name, catalogNames + proposals.all.keys) == null
+                        if (valid) {
+                            proposals.edit().putString(key, proposal.encode()).apply()
+                            navController.popBackStack()
+                            notify("Đã lưu đề xuất nguyên liệu trên thiết bị.")
+                        }
+                        valid
+                    },
                 )
             }
             composable(AppDestination.ShoppingList.route) {
@@ -596,7 +668,6 @@ private fun CookMateNavigation(
             composable(AppDestination.EditProfile.route) {
                 EditProfileScreen(
                     initialName = profileName.orEmpty(),
-                    initialAvatar = avatar,
                     initialAvatarUri = avatarUri,
                     initialNickname = nickname,
                     initialBio = bio,
@@ -610,6 +681,7 @@ private fun CookMateNavigation(
                             nickname = edits.nickname
                             bio = edits.bio
                         }
+                        personal.renameRecipeAuthor(recipeAccount, edits.fullName)
                         avatar = edits.avatar
                         avatarUri = edits.avatarUri
                         profilePrefs.edit()

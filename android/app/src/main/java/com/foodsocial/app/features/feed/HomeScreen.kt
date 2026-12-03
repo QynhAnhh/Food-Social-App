@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +22,7 @@ internal fun HomeScreen(
     displayName: String?,
     guest: Boolean,
     recipes: List<Recipe>,
+    followedAuthors: Set<String>,
     favorites: Set<String>,
     onSearch: () -> Unit,
     onFilter: () -> Unit,
@@ -30,9 +32,11 @@ internal fun HomeScreen(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(1) }
     var loaded by rememberSaveable { mutableStateOf(false) }
-    val following = !guest && tab == 0
-    val sections = remember(recipes, following) {
-        HomeRecipeSection.entries.map { it to it.recipesFrom(recipes, following) }.filter { it.second.isNotEmpty() }
+    val following = tab == 0
+    val sections = remember(recipes, following, followedAuthors) {
+        val availableSections = if (following) listOf(HomeRecipeSection.Recommended) else HomeRecipeSection.entries
+        availableSections.map { it to it.recipesFrom(recipes, followedAuthors.takeIf { following }) }
+            .filter { it.second.isNotEmpty() }
     }
     LaunchedEffect(Unit) {
         if (!loaded) {
@@ -43,7 +47,8 @@ internal fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        state = rememberLazyListState(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "header") {
@@ -60,7 +65,7 @@ internal fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (!guest) PrimaryTabRow(selectedTabIndex = tab) {
+                PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(following, onClick = { tab = 0 }, text = { Text("Đang theo dõi") })
                     Tab(!following, onClick = { tab = 1 }, text = { Text("Đề xuất") })
                 }
@@ -72,19 +77,24 @@ internal fun HomeScreen(
         } else if (sections.isEmpty()) {
             item(key = "empty") {
                 if (following) {
-                    RecipeEmpty("Chưa có món từ tác giả đang theo dõi", "Bạn có thể khám phá các món trong tab Đề xuất.")
+                    when {
+                        guest -> RecipeEmpty("Bạn đang dùng chế độ khách", "Đăng nhập để xem công thức từ người bạn theo dõi.")
+                        followedAuthors.isEmpty() -> RecipeEmpty("Bạn chưa theo dõi ai", "Khám phá công thức trong tab Đề xuất.")
+                        else -> RecipeEmpty("Chưa có món từ tác giả đang theo dõi", "Khám phá công thức trong tab Đề xuất.")
+                    }
                 } else {
                     RecipeEmpty("Chưa có công thức đề xuất", "Các công thức sẽ xuất hiện ở đây khi có dữ liệu.")
                 }
             }
         } else {
             items(sections, key = { it.first.name }) { (section, sectionRecipes) ->
+                val sectionTitle = section.titleFor(following)
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text(sectionTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton(
                             onClick = { onSection(section, following) },
-                            modifier = Modifier.semantics { contentDescription = "Xem tất cả ${section.title}" },
+                            modifier = Modifier.semantics { contentDescription = "Xem tất cả ${sectionTitle}" },
                         ) { Text("Xem tất cả") }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

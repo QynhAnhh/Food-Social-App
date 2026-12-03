@@ -13,7 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +30,7 @@ import kotlinx.coroutines.launch
 
 private data class OnboardingPageInfo(
     val artwork: Int,
+    val aspectRatio: Float,
     val title: String,
     val description: String,
     val buttonText: String,
@@ -33,13 +38,15 @@ private data class OnboardingPageInfo(
 
 private val pages = listOf(
     OnboardingPageInfo(
-        R.drawable.onboarding_fridge,
+        R.drawable.anhmanghinhgioithieu1,
+        682f / 684f,
         "Hôm nay bếp bạn có gì?",
         "Chọn những nguyên liệu bạn đang có để khám phá các món ăn có thể chế biến.",
         "Tiếp tục",
     ),
     OnboardingPageInfo(
-        R.drawable.onboarding_cooking,
+        R.drawable.anhmanghinhgioithieu,
+        774f / 580f,
         "Bắt tay vào nấu nào!",
         "Tìm kiếm công thức yêu thích, lưu lại món ngon và biến mỗi bữa ăn thành niềm vui.",
         "Bắt đầu ngay",
@@ -107,7 +114,14 @@ private fun OnboardingPage(page: OnboardingPageInfo) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
-        CookMateArtwork(page.artwork, Modifier.fillMaxWidth(0.9f).heightIn(max = 300.dp).aspectRatio(1.05f))
+        Image(
+            painterResource(page.artwork),
+            contentDescription = null,
+            modifier = Modifier.widthIn(max = (240 * page.aspectRatio).dp).fillMaxWidth(0.94f)
+                .aspectRatio(page.aspectRatio).clip(MaterialTheme.shapes.large),
+            contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.tint(LoginCream, BlendMode.Multiply),
+        )
         Surface(
             modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.large,

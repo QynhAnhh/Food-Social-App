@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.media.rememberRemoteRecipePhoto
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +41,8 @@ internal fun RecipeHeader(title: String, onBack: () -> Unit) {
 @Composable
 internal fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
     val localPhoto by rememberLocalPhoto(recipe.localPhotoUri)
-    localPhoto?.let { photo ->
+    val remotePhoto by rememberRemoteRecipePhoto(recipe.thumbnailUrl.takeIf { localPhoto == null })
+    (localPhoto ?: remotePhoto)?.let { photo ->
         Image(
             bitmap = photo,
             contentDescription = "Ảnh ${recipe.title}",
@@ -58,7 +60,7 @@ internal fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
         painter = painterResource(artwork),
         contentDescription = "Ảnh ${recipe.title}",
         modifier = modifier.clip(MaterialTheme.shapes.medium),
-        contentScale = ContentScale.Inside,
+        contentScale = ContentScale.Crop,
     )
 }
 
@@ -146,7 +148,7 @@ internal fun RecipeCard(
             Text(recipe.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val rating = recipe.rating?.let { "★ $it · " }.orEmpty()
             Text("$rating${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
-            Text("Độ khó: ${recipe.difficulty.label}", style = MaterialTheme.typography.bodySmall)
+            recipe.difficulty?.let { Text("Độ khó: ${it.label}", style = MaterialTheme.typography.bodySmall) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     recipe.category.label,

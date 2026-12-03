@@ -8,7 +8,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -53,7 +53,7 @@ internal fun CookMateBottomBar(
                         val icon = when (destination) {
                             AppDestination.Home -> Icons.Rounded.Home
                             AppDestination.Fridge -> Icons.Rounded.Kitchen
-                            AppDestination.Utilities -> Icons.Rounded.ShoppingCart
+                            AppDestination.Utilities -> Icons.Rounded.RestaurantMenu
                             else -> Icons.Rounded.Person
                         }
                         Icon(icon, null, Modifier.size(24.dp))

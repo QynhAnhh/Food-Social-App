@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.CookMateButton
+import com.foodsocial.app.core.designsystem.IngredientUnitPicker
 import com.foodsocial.app.domain.model.ShoppingItem
 import com.foodsocial.app.domain.model.parseShoppingQuantity
 
@@ -31,7 +32,7 @@ internal fun ShoppingItemEditorSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (item == null) "Thêm mục mua sắm" else "Sửa mục mua sắm", style = MaterialTheme.typography.titleLarge)
@@ -50,11 +51,7 @@ internal fun ShoppingItemEditorSheet(
                 isError = amountError,
                 supportingText = { if (amountError) Text("Nhập số lượng hợp lệ lớn hơn 0.") },
             )
-            OutlinedTextField(
-                unit, { unit = it.take(30) }, Modifier.fillMaxWidth(),
-                label = { Text("Đơn vị") }, singleLine = true,
-                shape = MaterialTheme.shapes.small,
-            )
+            IngredientUnitPicker(unit, { unit = it }, allowBlank = true)
             CookMateButton(
                 "Lưu mục mua sắm",
                 {

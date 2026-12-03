@@ -23,10 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.*
-import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
-import com.foodsocial.app.domain.model.RecipeDifficulty
-import com.foodsocial.app.domain.model.RecipeIngredient
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
 import com.foodsocial.app.domain.model.defaultCatalogCategory
@@ -36,7 +32,6 @@ import com.foodsocial.app.data.local.sampleIngredients
 @Composable
 internal fun RecipeCreationScreen(
     draft: RecipeDraft,
-    photoChoices: List<Recipe>,
     onChange: (RecipeDraft) -> Unit,
     onBack: () -> Unit,
     onPreview: () -> Unit,
@@ -47,22 +42,43 @@ internal fun RecipeCreationScreen(
     val scope = rememberCoroutineScope()
     val latestDraft by rememberUpdatedState(draft)
     val latestOnChange by rememberUpdatedState(onChange)
+    var photoErrorTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var photoError by rememberSaveable { mutableStateOf<String?>(null) }
     var isSavingPhoto by remember { mutableStateOf(false) }
+    var photoTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
+        val target = photoTarget
+        photoTarget = null
+        if (uri != null && target != null) {
             isSavingPhoto = true
             scope.launch {
                 try {
                     val (localUri, error) = storeLocalPhoto(context, uri, LocalPhotoType.Recipe)
                     photoError = error
-                    if (localUri != null) latestOnChange(latestDraft.copy(localPhotoUri = localUri, image = null))
+                    photoErrorTarget = target
+                    if (localUri != null) {
+                        val current = latestDraft
+                        if (target == "cover") {
+                            latestOnChange(current.copy(localPhotoUri = localUri, image = null))
+                        } else {
+                            current.stepMedia.entries.firstOrNull { it.value.id == target }?.let { (index, media) ->
+                                latestOnChange(current.copy(stepMedia = current.stepMedia +
+                                    (index to media.copy(image = null, localPhotoUri = localUri))))
+                            }
+                        }
+                    }
                 } finally {
                     isSavingPhoto = false
                 }
             }
         }
     }
+    fun choosePhoto(target: String) {
+        photoTarget = target
+        photoError = null
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
     BackHandler(onBack = onBack)
 
     LazyColumn(
@@ -75,21 +91,15 @@ internal fun RecipeCreationScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RecipeField("Tên món", draft.title, { onChange(draft.copy(title = it)) },
                     error = "Vui lòng nhập tên món.".takeIf { submitted && draft.title.isBlank() })
-                RecipeField("Mô tả (tùy chọn)", draft.description, { onChange(draft.copy(description = it)) }, singleLine = false)
-                FormChoice("Danh mục", draft.category, RecipeCategory.entries, { it.label }) {
-                    onChange(draft.copy(category = it))
-                }
+                RecipeField("Mô tả : ", draft.description, { onChange(draft.copy(description = it)) }, singleLine = false)
                 FormChoice(
                     "Nhóm danh mục",
                     draft.catalogCategory ?: draft.category.defaultCatalogCategory,
                     CatalogRecipeCategory.entries,
                     { it.label },
                 ) { onChange(draft.copy(catalogCategory = it)) }
-                FormChoice("Độ khó", draft.difficulty, RecipeDifficulty.entries, { it.label }) {
-                    onChange(draft.copy(difficulty = it))
-                }
                 RecipeField(
-                    "Thời gian nấu (phút)", draft.minutes, { onChange(draft.copy(minutes = it)) },
+                    "Thời gian nấu (giờ/phút)", draft.minutes, { onChange(draft.copy(minutes = it)) },
                     error = "Nhập số phút từ 1 đến 1440.".takeIf { submitted && draft.validMinutes == null },
                     numeric = true,
                 )
@@ -102,49 +112,16 @@ internal fun RecipeCreationScreen(
         }
         item("artwork") {
             Text("Ảnh công thức", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = !isSavingPhoto,
-                shape = MaterialTheme.shapes.small,
-            ) { Text(if (draft.localPhotoUri == null) "Chọn ảnh công thức từ thiết bị" else "Đổi ảnh công thức") }
+            PhotoControls(
+                draft.localPhotoUri, draft.image, "ảnh công thức", isSavingPhoto,
+                onChoose = { choosePhoto("cover") },
+                onRemove = {
+                    photoError = null
+                    onChange(draft.copy(localPhotoUri = null, image = null, thumbnailUrl = ""))
+                },
+            )
             if (isSavingPhoto) Text("Đang kiểm tra ảnh…")
-            photoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            val localPhoto by rememberLocalPhoto(draft.localPhotoUri)
-            localPhoto?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = "Xem trước ảnh công thức",
-                    modifier = Modifier.width(160.dp).height(100.dp).clip(MaterialTheme.shapes.medium),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            val images = photoChoices.filter { it.image != null }.distinctBy { it.image }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = draft.image == null && draft.localPhotoUri == null,
-                    onClick = {
-                        photoError = null
-                        onChange(draft.copy(image = null, localPhotoUri = null))
-                    },
-                    enabled = !isSavingPhoto,
-                    label = { Text("Hình giữ chỗ") },
-                )
-                images.forEach { example ->
-                    FilterChip(
-                        draft.image == example.image,
-                        {
-                            photoError = null
-                            onChange(draft.copy(image = example.image, localPhotoUri = null))
-                        },
-                        enabled = !isSavingPhoto,
-                        label = { Text("Ảnh mẫu: ${example.title}") },
-                        shape = MaterialTheme.shapes.small,
-                    )
-                }
-            }
-            images.firstOrNull { it.image == draft.image }?.let {
-                RecipeImage(it, Modifier.width(160.dp).height(100.dp))
-            }
+            if (photoErrorTarget == "cover") photoError?.let { FormError(it) }
         }
         item("dietary-tags") {
             Text("Chế độ ăn", style = MaterialTheme.typography.titleMedium)
@@ -168,30 +145,32 @@ internal fun RecipeCreationScreen(
             val duplicates = nameKey.isNotBlank() && draft.ingredients.count { ingredientKey(it.name) == nameKey } > 1
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RecipeField("Nguyên liệu ${index + 1}", ingredient.name, { name ->
-                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name))))
+                    RecipeField("Tên nguyên liệu ${index + 1}", ingredient.name, { name ->
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name, unit = catalogIngredient(name)?.unit.orEmpty()))))
                     }, error = when {
-                        submitted && sampleIngredients.none { ingredientKey(it.name) == nameKey } -> "Chọn nguyên liệu từ danh mục."
+                        submitted && catalogIngredient(ingredient.name) == null -> "Chọn nguyên liệu từ danh mục."
                         submitted && duplicates -> "Nguyên liệu đã có trong công thức."
                         else -> null
                     })
-                    if (nameKey.isNotEmpty() && sampleIngredients.none { ingredientKey(it.name) == nameKey }) {
+                    if (nameKey.isNotEmpty() && catalogIngredient(ingredient.name) == null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             sampleIngredients.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
                                 SuggestionChip(onClick = {
-                                    onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name))))
+                                    onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name, unit = item.unit))))
                                 }, label = { Text(item.name) })
                             }
                         }
                     }
-                    RecipeField("Định lượng ${index + 1}", ingredient.amount, { amount ->
-                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(amount = amount))))
-                    }, error = "Nhập lượng dương theo đơn vị chuẩn của nguyên liệu."
-                        .takeIf { submitted && nameKey.isNotBlank() && normalizeDraftIngredient(ingredient) == null })
-                    sampleIngredients.firstOrNull { ingredientKey(it.name) == nameKey }?.let { catalog ->
-                        Text("Đơn vị chuẩn: ${catalog.unit}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    RecipeField("Ghi chú (tùy chọn)", ingredient.note.orEmpty(), { note ->
+                    RecipeField("Số lượng ", ingredient.quantity, { quantity ->
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(quantity = quantity))))
+                    }, error = "Nhập số lượng dương, ví dụ 1,5.".takeIf {
+                        submitted && recipeQuantity(ingredient.quantity) == null
+                    }, numeric = true, decimal = true)
+                    val catalogUnit = catalogIngredient(ingredient.name)?.unit
+                    IngredientUnitPicker(ingredient.unit.ifBlank { catalogUnit.orEmpty() }, { unit ->
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(unit = unit))))
+                    })
+                    RecipeField("Ghi chú : ", ingredient.note, { note ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(note = note))))
                     })
                     TextButton(onClick = {
@@ -201,7 +180,7 @@ internal fun RecipeCreationScreen(
             }
         }
         item("add-ingredient") {
-            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.copy(ingredients = draft.ingredients + RecipeIngredient("", ""))) }) {
+            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.copy(ingredients = draft.ingredients + RecipeIngredientDraft())) }) {
                 Text("Thêm nguyên liệu")
             }
         }
@@ -209,33 +188,35 @@ internal fun RecipeCreationScreen(
             Text("Các bước nấu", style = MaterialTheme.typography.titleLarge)
             if (submitted && draft.steps.isEmpty()) FormError("Thêm ít nhất một bước nấu.")
         }
-        itemsIndexed(draft.steps) { index, step ->
+        itemsIndexed(draft.steps, key = { index, _ -> draft.stepMedia[index]?.id ?: "step-$index" }) { index, step ->
             val media = draft.stepMedia[index] ?: StepMediaDraft()
             fun updateMedia(value: StepMediaDraft) {
                 onChange(draft.copy(stepMedia = draft.stepMedia + (index to value)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RecipeField("Bước ${index + 1}", step, {
+                Text("Bước ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                RecipeField("Mô tả bước ${index + 1}", step, {
                     onChange(draft.copy(steps = draft.steps.replacing(index, it)))
                 }, error = "Vui lòng nhập nội dung bước nấu.".takeIf { submitted && step.isBlank() }, singleLine = false)
                 RecipeField(
-                    "Hẹn giờ (giây, tùy chọn)", media.timer, { updateMedia(media.copy(timer = it)) },
+                    "Thời gian (giờ /phút)", media.timer, { updateMedia(media.copy(timer = it)) },
                     error = "Nhập số giây nguyên dương.".takeIf { submitted && !media.isValid },
                     numeric = true,
                 )
-                val stepImages = photoChoices.filter { it.image != null }.distinctBy { it.image }
-                FormChoice("Ảnh bước", media.image, listOf(null) + stepImages.map { it.image }, { image ->
-                    stepImages.firstOrNull { it.image == image }?.title ?: "Không có ảnh"
-                }) { updateMedia(media.copy(image = it)) }
-                TextButton(onClick = {
-                    val shiftedMedia = draft.stepMedia.filterKeys { it != index }.mapKeys { (i, _) -> if (i > index) i - 1 else i }
-                    onChange(draft.copy(steps = draft.steps.filterIndexed { i, _ -> i != index }, stepMedia = shiftedMedia))
-                }) { Text("Xóa bước ${index + 1}") }
+                RecipeField("Ghi chú bước ${index + 1} ", media.note,
+                    { updateMedia(media.copy(note = it)) }, singleLine = false)
+                PhotoControls(
+                    media.localPhotoUri, media.image, "ảnh bước ${index + 1}", isSavingPhoto,
+                    onChoose = { choosePhoto(media.id) },
+                    onRemove = { updateMedia(media.copy(localPhotoUri = null, image = null)) },
+                )
+                if (photoErrorTarget == media.id) photoError?.let { FormError(it) }
+                TextButton(onClick = { onChange(draft.removeStep(index)) }) { Text("Xóa bước ${index + 1}") }
             }
         }
         item("submit") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.copy(steps = draft.steps + "")) }) { Text("Thêm bước nấu") }
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.addStep()) }) { Text("Thêm bước nấu") }
                 if (submitted && !draft.isValid) FormError("Kiểm tra các trường còn trống hoặc sai định dạng.")
                 CookMateButton(
                     "Xem trước",
@@ -259,6 +240,7 @@ private fun RecipeField(
     error: String? = null,
     numeric: Boolean = false,
     singleLine: Boolean = true,
+    decimal: Boolean = false,
 ) {
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth(),
@@ -268,7 +250,11 @@ private fun RecipeField(
         minLines = if (singleLine) 1 else 2,
         isError = error != null,
         supportingText = { if (error != null) Text(error) },
-        keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+        keyboardOptions = KeyboardOptions(keyboardType = when {
+            decimal -> KeyboardType.Decimal
+            numeric -> KeyboardType.Number
+            else -> KeyboardType.Text
+        }),
     )
 }
 
@@ -279,7 +265,7 @@ private fun FormError(message: String) = Text(message, color = MaterialTheme.col
 private fun <T> FormChoice(title: String, value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { expanded = true }, enabled = options.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text("$title: ${label(value)} ▾")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -295,3 +281,26 @@ private fun <T> FormChoice(title: String, value: T, options: List<T>, label: (T)
 
 private fun <T> List<T>.replacing(index: Int, value: T): List<T> =
     mapIndexed { i, current -> if (i == index) value else current }
+
+@Composable
+private fun PhotoControls(
+    uri: String?,
+    artwork: Int?,
+    label: String,
+    busy: Boolean,
+    onChoose: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val hasPhoto = uri != null || artwork != null
+    OutlinedButton(onClick = onChoose, enabled = !busy, shape = MaterialTheme.shapes.small) {
+        Text(if (hasPhoto) "Đổi $label" else "Chọn $label từ thiết bị")
+    }
+    if (hasPhoto) {
+        val photo by rememberLocalPhoto(uri)
+        val modifier = Modifier.width(160.dp).height(100.dp)
+        photo?.let {
+            Image(it, "Xem trước $label", modifier.clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+        } ?: artwork?.let { CookMateArtwork(it, modifier) }
+        TextButton(onClick = onRemove, enabled = !busy) { Text("Xóa $label") }
+    }
+}
