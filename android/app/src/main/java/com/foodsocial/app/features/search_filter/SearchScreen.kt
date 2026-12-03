@@ -1,4 +1,4 @@
-﻿package com.foodsocial.app.features.search_filter
+package com.foodsocial.app.features.search_filter
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,27 +18,9 @@ import com.foodsocial.app.core.designsystem.RecipeGrid
 import com.foodsocial.app.core.designsystem.RecipeHeader
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.searchableText
-import com.foodsocial.app.features.profile.ProfileAvatar
-import com.foodsocial.app.features.profile.SampleAvatar
+import com.foodsocial.app.features.profile.PublicCook
+import com.foodsocial.app.features.profile.PublicCookAvatar
 import kotlinx.coroutines.delay
-
-internal data class PublicCook(val nickname: String, val name: String, val avatar: SampleAvatar)
-
-internal fun publicCooks(recipes: List<Recipe>): List<PublicCook> =
-    recipes.map { it.author }.distinct().mapIndexed { index, name ->
-        val nickname = searchableText(name).replace(Regex("[^a-z0-9]+"), "_").trim('_')
-        PublicCook("${nickname}_${index + 1}", name, SampleAvatar.entries[index % SampleAvatar.entries.size])
-    }
-
-@Composable
-internal fun PublicCookScreen(cook: PublicCook, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RecipeHeader("Hồ sơ công khai", onBack)
-        ProfileAvatar(cook.avatar)
-        Text(cook.name, style = MaterialTheme.typography.headlineSmall)
-        Text("@${cook.nickname}")
-    }
-}
 
 @Composable
 internal fun SearchScreen(
@@ -56,6 +38,7 @@ internal fun SearchScreen(
     canEditAllergies: Boolean = false,
     onEditAllergies: () -> Unit,
     cooks: List<PublicCook> = emptyList(),
+    onOpenAuthor: ((Recipe) -> Unit)? = null,
     onOpenCook: ((PublicCook) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -115,18 +98,19 @@ internal fun SearchScreen(
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(12.dp))
         } else RecipeGrid(
             recipes = results, favorites = favorites, onOpen = onOpenRecipe, onToggleFavorite = onToggleFavorite,
+            onOpenAuthor = onOpenAuthor,
             header = {
                 if (hasUsers && tab != 1 && (appliedQuery.isNotBlank() || tab == 2)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text("Người dùng · ${users.size}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
                     }
-                    items(users.size, key = { users[it].nickname }, span = { GridItemSpan(maxLineSpan) }) { index ->
+                    items(users.size, key = { users[it].id }, span = { GridItemSpan(maxLineSpan) }) { index ->
                         val cook = users[index]
                         ListItem(
                             modifier = Modifier.clickable { onOpenCook?.invoke(cook) },
                             headlineContent = { Text(cook.name) },
                             supportingContent = { Text("@${cook.nickname}") },
-                            leadingContent = { ProfileAvatar(cook.avatar, size = 48.dp) },
+                            leadingContent = { PublicCookAvatar(cook, Modifier.size(48.dp)) },
                         )
                     }
                     if (users.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {

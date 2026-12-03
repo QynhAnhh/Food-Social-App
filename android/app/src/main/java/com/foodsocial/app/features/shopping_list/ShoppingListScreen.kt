@@ -1,5 +1,7 @@
 package com.foodsocial.app.features.shopping_list
 
+import com.foodsocial.app.core.designsystem.IngredientThumbnail
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +61,7 @@ internal fun ShoppingListScreen(
                         onCheckedChange = { onToggle(item) },
                         modifier = Modifier.semantics { contentDescription = "Đã mua ${item.name}" },
                     )
+                    IngredientThumbnail(item.name, Modifier.size(40.dp).padding(end = 6.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             item.name,

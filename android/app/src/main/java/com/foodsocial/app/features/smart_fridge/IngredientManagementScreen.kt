@@ -1,11 +1,14 @@
 package com.foodsocial.app.features.smart_fridge
 
+import com.foodsocial.app.core.designsystem.IngredientThumbnail
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +43,10 @@ internal fun IngredientManagementScreen(
         items(ingredients, key = { it.id }) { ingredient ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(ingredient.name, style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IngredientThumbnail(ingredient.name, Modifier.size(36.dp), ingredient.catalogId, ingredient.id)
+                        Text(ingredient.name, style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(ingredient.category.label, style = MaterialTheme.typography.bodySmall)
                     Text(
                         "${ingredient.quantity.stripTrailingZeros().toPlainString()} ${ingredient.unit}" +

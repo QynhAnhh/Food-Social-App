@@ -1,5 +1,7 @@
 package com.foodsocial.app.features.recipe_detail
 
+import com.foodsocial.app.core.designsystem.IngredientThumbnail
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +20,7 @@ import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeStepMedia
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
@@ -32,6 +35,7 @@ internal fun RecipeDetailScreen(
     onToggleFavorite: () -> Unit,
     onStartCooking: () -> Unit,
     onShopping: () -> Unit,
+    onOpenAuthor: (() -> Unit)? = null,
     feedback: @Composable () -> Unit,
 ) {
     RecipeOverview(
@@ -40,6 +44,7 @@ internal fun RecipeDetailScreen(
         onBack = onBack,
         favorite = { FavoriteButton(recipe, saved, onToggleFavorite) },
         showDetailsShortcut = true,
+        onOpenAuthor = onOpenAuthor,
     ) {
         CookMateButton(
             "Bắt đầu nấu",
@@ -62,6 +67,7 @@ internal fun RecipeOverview(
     onBack: () -> Unit,
     favorite: @Composable () -> Unit = {},
     showDetailsShortcut: Boolean = false,
+    onOpenAuthor: (() -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
     val ingredientAnchor = remember { BringIntoViewRequester() }
@@ -83,7 +89,7 @@ internal fun RecipeOverview(
                 style = MaterialTheme.typography.titleLarge,
             )
         }
-        Text(recipe.author, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(recipe.author, modifier = onOpenAuthor?.let { Modifier.clickable(onClick = it) } ?: Modifier, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (recipe.description.isNotBlank()) Text(recipe.description, style = MaterialTheme.typography.bodyMedium)
         if (recipe.dietaryRegimes.isNotEmpty()) {
             Text(recipe.dietaryRegimes.joinToString(" · ") { it.label }, style = MaterialTheme.typography.labelLarge)
@@ -138,7 +144,7 @@ private fun IngredientTable(recipe: Recipe, modifier: Modifier) {
                 header = true,
             )
             recipe.ingredients.forEach { ingredient ->
-                IngredientRow(ingredient.name, ingredient.amount, ingredient.kcal?.toString())
+                IngredientRow(ingredient.name, ingredient.amount, ingredient.kcal?.toString(), catalogId = ingredient.catalogId)
                 ingredient.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
@@ -149,10 +155,13 @@ internal fun formatCookingTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
 @Composable
-private fun IngredientRow(name: String, amount: String, kcal: String?, header: Boolean = false) {
+private fun IngredientRow(name: String, amount: String, kcal: String?, header: Boolean = false, catalogId: Int? = null) {
     val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, Modifier.weight(1.2f), style = style)
+        Row(Modifier.weight(1.2f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!header) IngredientThumbnail(name, Modifier.size(24.dp), catalogId)
+            Text(name, style = style)
+        }
         Text(amount, Modifier.weight(1f), style = style)
         if (kcal != null) Text(kcal, Modifier.weight(0.5f), style = style, textAlign = TextAlign.End)
     }

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.foodsocial.app.R
 import com.foodsocial.app.core.designsystem.RecipeEmpty
 import com.foodsocial.app.core.designsystem.SamplePhotoPlaceholder
-import com.foodsocial.app.data.local.ingredientArtwork
+import com.foodsocial.app.core.designsystem.IngredientThumbnail
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.IngredientCategory
 import com.foodsocial.app.domain.model.ingredientKey
@@ -162,15 +162,9 @@ private fun IngredientTile(ingredient: Ingredient, owned: Boolean, selected: Boo
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
-                val artwork = ingredientArtwork(ingredient)
-                if (artwork != null) {
-                    Image(
-                        painterResource(artwork),
-                        contentDescription = "Ảnh ${ingredient.name}",
-                        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
+                IngredientThumbnail(
+                    ingredient.name, Modifier.fillMaxSize(), ingredient.catalogId, ingredient.id,
+                ) {
                     SamplePhotoPlaceholder(ingredient.category.glyph, "Chưa có ảnh nguyên liệu", Modifier.size(54.dp))
                 }
             }

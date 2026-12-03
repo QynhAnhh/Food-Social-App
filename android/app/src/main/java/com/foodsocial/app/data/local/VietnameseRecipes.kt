@@ -643,6 +643,7 @@ private fun localRecipe(
 ) = Recipe(
     id = id,
     title = title,
+    authorId = if (category in familyKitchenCategories) "sample-an" else "sample-cookmate",
     author = if (category in familyKitchenCategories) "Bếp nhà An" else "Bếp CookMate",
     category = category,
     difficulty = difficulty,

@@ -19,7 +19,7 @@ internal enum class AppDestination(val route: String, val title: String) {
     EditRecipe("edit-recipe", "Chỉnh sửa công thức"),
     EditRecipePreview("edit-recipe-preview", "Xem trước thay đổi"),
     MyRecipes("my-recipes", "Công thức của tôi"),
-    Profile("profile", "Hồ sơ"),
+    Profile("profile", "Cá nhân"),
     EditProfile("edit-profile", "Chỉnh sửa hồ sơ"),
     Allergies("settings/allergies", "Dị ứng thực phẩm"),
     Notifications("notifications", "Thông báo"),

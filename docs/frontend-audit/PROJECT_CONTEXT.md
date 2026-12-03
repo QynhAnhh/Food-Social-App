@@ -1,5 +1,9 @@
 # CookMate · Ngữ cảnh dự án
 
+Ảnh nguyên liệu Android dùng mapping drawable tập trung trong SamplePhotoResources.kt, tra từ catalogId/ID hoặc tên chuẩn hóa qua SampleIngredients.kt. IngredientThumbnail tái sử dụng ảnh đóng gói ở các màn liên quan. Nguồn và giấy phép trong assets/sample-photo-credits.tsv.
+
+Phase 3.7 + 3.8 dùng PublicCookScreen cho hồ sơ cá nhân/công khai theo ID, ProfileScreen cho quản lý, CommunityStore cho bài thành quả cục bộ. Feed theo dõi lọc theo ID tác giả, bài thành quả giữ recipeId gốc. Chưa tích hợp API. Công thức tự tạo hiện phụ thuộc state phiên khi mở lại bài sau restart.
+
 Root Android là `android/`. Mã Kotlin ở `android/app/src/main/java/com/foodsocial/app/` và test JVM ở `android/app/src/test/`.
 
 | Khi làm việc với | Bắt đầu tại |
@@ -33,3 +37,7 @@ Home tách Đang theo dõi theo tài khoản mẫu và Đề xuất. Form dùng 
 ## Phase 3.4 · Ảnh công thức
 
 RecipeImage dùng ảnh URI cục bộ, thumbnail HTTPS, drawable mẫu và placeholder. Ảnh mẫu đóng gói offline, ghi nguồn tại sample-photo-credits.tsv. Chưa nối API công thức. [Báo cáo](RECIPE_IMAGES_REPORT.md).
+
+## Phase 3.6 · Hồ sơ công khai
+
+PublicCook mang ID cục bộ ổn định. Recipe mang authorId và isPublic. Quan hệ theo dõi lưu theo tài khoản mẫu; hồ sơ và Following dùng chung state. [Báo cáo](PHASE_3_6_REPORT.md).

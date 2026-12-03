@@ -131,8 +131,8 @@ class RecipeAndFridgeTest {
         val section = com.foodsocial.app.features.feed.HomeRecipeSection.Recommended
         assertEquals(source, section.recipesFrom(source, null))
         assertTrue(section.recipesFrom(source, emptySet()).isEmpty())
-        val author = source.first().author
-        assertEquals(source.filter { it.author == author }.sortedByDescending { it.createdAt },
+        val author = requireNotNull(source.first().authorId)
+        assertEquals(source.filter { it.authorId == author }.sortedByDescending { it.createdAt },
             section.recipesFrom(source, setOf(author)))
     }
 

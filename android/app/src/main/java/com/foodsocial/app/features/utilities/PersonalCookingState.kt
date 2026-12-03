@@ -48,7 +48,8 @@ internal class PersonalCookingState : ViewModel() {
     }
 
     fun saveRecipe(author: String, account: String? = null): Recipe? {
-        val recipe = draft.toRecipe("personal-${UUID.randomUUID()}", author) ?: return null
+        val recipe = draft.toRecipe("personal-${UUID.randomUUID()}", author)
+            ?.copy(authorId = account?.let { "local-$it" }) ?: return null
         recipeOwners = recipeOwners + (recipe.id to account)
         recipes = listOf(recipe) + recipes
         draft = RecipeDraft()
@@ -84,6 +85,8 @@ internal class PersonalCookingState : ViewModel() {
         val original = ownedRecipe(edit.recipeId, account) ?: return null
         val updated = edit.draft.toRecipe(original.id, original.author) ?: return null
         return updated.copy(
+            authorId = original.authorId,
+            isPublic = original.isPublic,
             createdAt = original.createdAt,
             followedAuthor = original.followedAuthor,
             rating = original.rating,
@@ -108,10 +111,10 @@ internal class PersonalCookingState : ViewModel() {
         return true
     }
 
-    fun reset() {
+    fun reset(keepPublishedRecipes: Boolean = false) {
         shopping = emptyList()
-        recipes = emptyList()
-        recipeOwners = emptyMap()
+        recipes = if (keepPublishedRecipes) recipes.filter { it.authorId != null && it.isPublic } else emptyList()
+        recipeOwners = recipeOwners.filterKeys { id -> recipes.any { it.id == id } }
         cancelRecipeEdit()
         draft = RecipeDraft()
     }

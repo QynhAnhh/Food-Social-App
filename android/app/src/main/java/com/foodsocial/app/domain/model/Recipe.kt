@@ -79,6 +79,8 @@ internal data class Recipe(
     val averageRating: Double? = rating?.replace(',', '.')?.toDoubleOrNull(),
     val createdAt: Long = 0L,
     val catalogCategory: CatalogRecipeCategory = category.defaultCatalogCategory,
+    val authorId: String? = null,
+    val isPublic: Boolean = true,
     val thumbnailUrl: String? = null,
     val localPhotoUri: String? = null,
 ) {

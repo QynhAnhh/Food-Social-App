@@ -1,5 +1,7 @@
 package com.foodsocial.app.features.profile
 
+import com.foodsocial.app.core.designsystem.IngredientThumbnail
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -58,7 +60,13 @@ internal fun AllergiesScreen(
                         selected = ArrayList(if (value) selected + item.id else selected - item.id)
                     }),
                     headlineContent = { Text(item.name) },
-                    leadingContent = { Checkbox(checked, onCheckedChange = null) },
+                    leadingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked, onCheckedChange = null)
+                            IngredientThumbnail(item.name, Modifier.size(36.dp), item.id)
+                        }
+                    },
                 )
             }
         }

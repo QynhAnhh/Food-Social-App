@@ -1,6 +1,7 @@
 package com.foodsocial.app.core.designsystem
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
@@ -109,6 +110,7 @@ internal fun RecipeGrid(
     header: LazyGridScope.() -> Unit,
     empty: @Composable () -> Unit,
     actions: (@Composable (Recipe) -> Unit)? = null,
+    onOpenAuthor: ((Recipe) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
@@ -123,7 +125,8 @@ internal fun RecipeGrid(
         }
         items(recipes, key = { it.id }) { recipe ->
             RecipeCard(recipe, recipe.id in favorites, { onOpen(recipe) }, { onToggleFavorite(recipe) },
-                actions = { actions?.invoke(recipe) })
+                actions = { actions?.invoke(recipe) },
+                onOpenAuthor = onOpenAuthor?.takeIf { recipe.authorId != null }?.let { { it(recipe) } })
         }
     }
 }
@@ -136,6 +139,11 @@ internal fun RecipeCard(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
+    onOpenAuthor: (() -> Unit)? = null,
+    authorAvatar: (@Composable () -> Unit)? = null,
+    image: (@Composable () -> Unit)? = null,
+    imageRatio: Float = 1.35f,
+    favoriteFirst: Boolean = false,
 ) {
     Card(
         onClick = onOpen,
@@ -143,20 +151,25 @@ internal fun RecipeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(1.35f))
+            if (image != null) image() else RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(imageRatio))
             Text(recipe.title, style = MaterialTheme.typography.titleSmall)
-            Text(recipe.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(onOpenAuthor?.let { Modifier.clickable(onClick = it) } ?: Modifier,
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                authorAvatar?.invoke()
+                Text(recipe.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             val rating = recipe.rating?.let { "★ $it · " }.orEmpty()
             Text("$rating${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
             recipe.difficulty?.let { Text("Độ khó: ${it.label}", style = MaterialTheme.typography.bodySmall) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (favoriteFirst) FavoriteButton(recipe, saved, onToggleFavorite)
                 Text(
                     recipe.category.label,
                     modifier = Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium,
                 )
-                FavoriteButton(recipe, saved, onToggleFavorite)
+                if (!favoriteFirst) FavoriteButton(recipe, saved, onToggleFavorite)
             }
             actions()
         }

@@ -1,6 +1,8 @@
 package com.foodsocial.app.navigation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +42,12 @@ import com.foodsocial.app.domain.model.planRecipeShopping
 import com.foodsocial.app.features.auth.LoginScreen
 import com.foodsocial.app.features.auth.OnboardingScreen
 import com.foodsocial.app.features.auth.SplashScreen
-import com.foodsocial.app.features.feed.HomeScreen
+import com.foodsocial.app.features.profile.PublicCook
+import com.foodsocial.app.features.profile.PublicCookScreen
+import com.foodsocial.app.features.profile.sampleCooks
+import com.foodsocial.app.features.profile.publishedRecipes
+import com.foodsocial.app.features.profile.toggleFollow
+import com.foodsocial.app.features.feed.*
 import com.foodsocial.app.features.feed.HomeRecipeSection
 import com.foodsocial.app.features.feed.RecipeCategoriesScreen
 import com.foodsocial.app.features.notification.NotificationScreen
@@ -141,14 +148,40 @@ private fun CookMateNavigation(
     val filterStore = remember(accountKey) {
         FilterStore(context.getSharedPreferences("cookmate-filters-$accountKey", Context.MODE_PRIVATE))
     }
-    val cooks = remember { publicCooks(sampleRecipes) }
     val guest = displayName == null
     val recipeAccount = accountKey.takeUnless { guest }
-    val followedAuthors = if (recipeAccount == "bep_nha") {
-        sampleRecipes.filter { it.followedAuthor }.map { it.author }.toSet()
-    } else emptySet()
-    val myRecipes = personal.recipesFor(recipeAccount)
+    val viewerId = recipeAccount?.let { "local-$it" }
     val profileName = displayName ?: guestDisplayName
+    val communityStore = remember(context) {
+        CommunityStore(context.getSharedPreferences("cookmate-community", Context.MODE_PRIVATE))
+    }
+    val previousCooks = remember(context) {
+        context.getSharedPreferences("cookmate-community-authors", Context.MODE_PRIVATE)
+    }
+    val ownCook = PublicCook(viewerId ?: GuestAccount, nickname.orEmpty(), profileName ?: "Khách CookMate",
+        bio.orEmpty(), 0, 0, avatarUri)
+    SideEffect {
+        if (viewerId != null) previousCooks.edit().putString(viewerId, recipeAccount).apply()
+    }
+    val otherCooks = previousCooks.all.mapNotNull { (id, key) ->
+        if (id == viewerId || key !is String) null else {
+            val profile = context.getSharedPreferences("cookmate-profile-$key", Context.MODE_PRIVATE)
+            PublicCook(id, profile.getString("nickname", key).orEmpty(),
+                profile.getString("name", key).orEmpty(), profile.getString("bio", "").orEmpty(),
+                0, profile.getStringSet("followedAuthorIds", emptySet()).orEmpty().size,
+                profile.getString("avatarUri", null))
+        }
+    }
+    val cooks = sampleCooks + otherCooks + listOfNotNull(viewerId?.let {
+        PublicCook(it, nickname.orEmpty(), profileName.orEmpty(), bio.orEmpty(), 0, 0, avatarUri)
+    })
+    var followedAuthors by remember(profilePrefs, viewerId) {
+        val initial = if (recipeAccount == "bep_nha") {
+            sampleRecipes.filter { it.followedAuthor }.mapNotNull { it.authorId }.toSet()
+        } else emptySet()
+        mutableStateOf(profilePrefs.getStringSet("followedAuthorIds", initial).orEmpty().toSet())
+    }
+    val myRecipes = personal.recipesFor(recipeAccount)
     val notifications = remember { sampleNotifications() }
     var readNotifications by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var favoriteIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -159,7 +192,12 @@ private fun CookMateNavigation(
     val allRecipes = (myRecipes + sampleRecipes).map(personal.interactions::reviewed)
     val allergyNames = allergyCatalog.filter { it.id in allergyIds }.map { it.name }
     val allergyKeys = allergyNames.map(::ingredientKey).toSet()
-    val recipesById = remember(allRecipes) { allRecipes.associateBy(Recipe::id) }
+    val recipesById = remember(allRecipes, personal.recipes) {
+        (personal.recipes.filter { it.authorId != null && it.isPublic } + allRecipes).associateBy(Recipe::id)
+    }
+    val communityPosts = communityStore.posts.mapNotNull { post ->
+        recipesById[post.recipeId]?.let { post to it }
+    }
     var afterDiscard by remember { mutableStateOf<(() -> Unit)?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -175,6 +213,44 @@ private fun CookMateNavigation(
             if (saved) favoriteIds + recipe.id else favoriteIds - recipe.id,
         )
         notify(if (saved) "Đã lưu ${recipe.title}" else "Đã bỏ lưu ${recipe.title}")
+    }
+
+    fun openCook(id: String) {
+        navController.navigate("public-profile/${android.net.Uri.encode(id)}") { launchSingleTop = true }
+    }
+
+    fun openPost(post: CookingPost) {
+        navController.navigate("community-post/${post.id}") { launchSingleTop = true }
+    }
+
+    fun changeFollow(id: String) {
+        if (viewerId == null) notify("Đăng nhập để theo dõi tác giả.")
+        else {
+            followedAuthors = toggleFollow(followedAuthors, viewerId, id)
+            profilePrefs.edit().putStringSet("followedAuthorIds", followedAuthors).apply()
+        }
+    }
+
+    val communityActions = CommunityActions(
+        viewerId, followedAuthors, favorites, cooks.associateBy { it.id }, ::openCook, ::openPost,
+        ::changeFollow,
+        { navController.navigate("${AppDestination.CookingGuide.route}/${it.id}?tab=community-post") },
+        { recipe ->
+            val plan = planRecipeShopping(recipe, fridge.ingredients)
+            if (plan.items.isNotEmpty()) {
+                personal.addShopping(plan.items)
+                navController.open(AppDestination.ShoppingList)
+            } else notify(if (plan.uncheckedCount > 0) "Cần kiểm tra định lượng hoặc đơn vị." else "Tủ lạnh đã đủ nguyên liệu.")
+        },
+        ::toggleFavorite,
+        { post -> if (viewerId != null) communityStore.like(post.id, viewerId) else notify("Đăng nhập để thích bài viết.") },
+        { post, text -> if (viewerId != null) communityStore.comment(post.id, viewerId, text) },
+    )
+
+    fun openAuthor(recipe: Recipe) {
+        recipe.authorId?.takeIf { id -> cooks.any { it.id == id } }?.let { id ->
+            navController.navigate("public-profile/${android.net.Uri.encode(id)}") { launchSingleTop = true }
+        }
     }
 
     fun openRecipe(recipe: Recipe, source: AppDestination = AppDestination.Home) {
@@ -253,7 +329,7 @@ private fun CookMateNavigation(
         avatarUri = null
         favoriteIds = arrayListOf()
         fridge = FridgeInventory()
-        personal.reset()
+        personal.reset(keepPublishedRecipes = true)
         readNotifications = arrayListOf()
         returnToLogin()
     }
@@ -341,6 +417,9 @@ private fun CookMateNavigation(
                     displayName = profileName,
                     guest = guest,
                     recipes = allRecipes,
+                    publicRecipes = recipesById.values.toList(),
+                    posts = communityPosts,
+                    community = communityActions,
                     followedAuthors = followedAuthors,
                     favorites = favorites,
                     onSearch = { navController.open(AppDestination.Search) },
@@ -350,6 +429,7 @@ private fun CookMateNavigation(
                             launchSingleTop = true
                         }
                     },
+                    onOpenAuthor = ::openAuthor,
                     onOpenRecipe = { openRecipe(it) },
                     onToggleFavorite = ::toggleFavorite,
                 )
@@ -382,14 +462,26 @@ private fun CookMateNavigation(
                         { navController.popBackStack() }, { openRecipe(it) }, ::toggleFavorite, filterStore,
                         allergyKeys = allergyKeys, allergyIds = allergyIds.toSet(), allergyNames = allergyNames,
                         canEditAllergies = !guest, onEditAllergies = ::editAllergies, cooks = cooks,
-                        onOpenCook = { navController.navigate("public-profile/${it.nickname}") },
+                        onOpenAuthor = ::openAuthor,
+                        onOpenCook = { navController.navigate("public-profile/${android.net.Uri.encode(it.id)}") },
                     )
                 }
             }
-            composable("public-profile/{nickname}") { entry ->
-                val cook = cooks.firstOrNull { it.nickname == entry.arguments?.getString("nickname") }
-                if (cook != null) PublicCookScreen(cook) { navController.popBackStack() }
-                else Text("Không tìm thấy hồ sơ")
+            composable("public-profile/{userId}") { entry ->
+                val cook = cooks.firstOrNull { it.id == entry.arguments?.getString("userId") }
+                if (cook != null) {
+                    PublicCookScreen(
+                        cook = cook,
+                        recipes = publishedRecipes(recipesById.values.toList(), cook.id),
+                        following = cook.id in followedAuthors,
+                        ownProfile = viewerId == cook.id,
+                        onBack = { navController.popBackStack() },
+                        posts = communityPosts.filter { it.first.authorId == cook.id },
+                        onPost = ::openPost,
+                        onFollow = { changeFollow(cook.id) },
+                        onRecipe = { navController.navigate("${AppDestination.RecipeDetail.route}/${it.id}?tab=public-profile") },
+                    )
+                } else MissingRecipe { navController.popBackStack() }
             }
             composable("${AppDestination.CategoryRecipes.route}/{$CategoryName}") { entry ->
                 val key = entry.arguments?.getString(CategoryName)
@@ -419,6 +511,7 @@ private fun CookMateNavigation(
                 } else {
                     RecipeDetailScreen(
                         recipe = recipe,
+                        onOpenAuthor = recipe.authorId?.let { { openAuthor(recipe) } },
                         saved = recipe.id in favorites,
                         onBack = { navController.popBackStack() },
                         onToggleFavorite = { toggleFavorite(recipe) },
@@ -452,7 +545,10 @@ private fun CookMateNavigation(
                 if (recipe == null) {
                     MissingRecipe { navController.popBackStack() }
                 } else {
-                    CookingGuideScreen(recipe, onBack = { navController.popBackStack() })
+                    CookingGuideScreen(recipe, onBack = { navController.popBackStack() }, onShare = {
+                        if (viewerId == null) notify("Đăng nhập để chia sẻ thành quả nấu ăn.")
+                        else navController.navigate("share-cooking/${recipe.id}")
+                    })
                 }
             }
             composable(AppDestination.Favorites.route) {
@@ -644,19 +740,48 @@ private fun CookMateNavigation(
                     },
                 )
             }
+            composable("share-cooking/{recipeId}") { entry ->
+                val recipe = recipesById[entry.arguments?.getString("recipeId")]
+                if (recipe == null || viewerId == null) MissingRecipe { navController.popBackStack() }
+                else ShareCookingScreen(ownCook, recipe, { navController.popBackStack() }) { caption, photo ->
+                    communityStore.publish(viewerId, recipe.id, caption, photo)
+                    navController.popBackStack()
+                    openPost(communityStore.posts.first())
+                }
+            }
+            composable("community-post/{postId}") { entry ->
+                val item = communityPosts.firstOrNull { it.first.id == entry.arguments?.getString("postId") }
+                if (item == null) MissingRecipe { navController.popBackStack() }
+                else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                    RecipeHeader("Chi tiết bài đăng", onBack = { navController.popBackStack() })
+                    CommunityPost(item.first, item.second, communityActions, detail = true)
+                }
+            }
             composable(AppDestination.Profile.route) {
+                PublicCookScreen(
+                    ownCook.copy(followingCount = followedAuthors.size,
+                        followersCount = previousCooks.all.values.filterIsInstance<String>().count { key ->
+                            context.getSharedPreferences("cookmate-profile-$key", Context.MODE_PRIVATE)
+                                .getStringSet("followedAuthorIds", emptySet()).orEmpty().contains(viewerId)
+                        }),
+                    myRecipes, false, true,
+                    onBack = { openTab(AppDestination.Home) },
+                    onFollow = {},
+                    onRecipe = { openRecipe(it, AppDestination.Profile) },
+                    posts = communityPosts.filter { it.first.authorId == viewerId },
+                    onPost = ::openPost,
+                    onEdit = { navController.open(AppDestination.EditProfile) },
+                    onManagement = { navController.navigate("profile-management") },
+                )
+            }
+            composable("profile-management") {
                 ProfileScreen(
-                    displayName = profileName ?: "Khách CookMate",
                     guest = guest,
-                    avatar = avatar,
-                    avatarUri = avatarUri,
-                    nickname = nickname,
-                    bio = bio,
+                    onBack = { navController.popBackStack() },
                     allergyCount = allergyIds.size,
                     favoriteCount = favorites.size,
                     recipeCount = myRecipes.size,
                     unreadCount = notifications.count { it.id !in readNotifications },
-                    onEdit = { navController.open(AppDestination.EditProfile) },
                     onRecipes = { navController.open(AppDestination.MyRecipes) },
                     onFavorites = { navController.open(AppDestination.Favorites) },
                     onNotifications = { navController.open(AppDestination.Notifications) },

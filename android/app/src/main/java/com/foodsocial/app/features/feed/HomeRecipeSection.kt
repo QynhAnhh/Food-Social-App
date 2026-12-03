@@ -14,7 +14,7 @@ internal enum class HomeRecipeSection(val title: String) {
 
     fun recipesFrom(recipes: List<Recipe>, followedAuthors: Set<String>?): List<Recipe> {
         val feed = if (followedAuthors != null) {
-            recipes.filter { it.author in followedAuthors }.sortedByDescending { it.createdAt }
+            recipes.filter { it.isPublic && it.authorId in followedAuthors }.sortedByDescending { it.createdAt }
         } else recipes
         return when (this) {
             Recommended -> feed

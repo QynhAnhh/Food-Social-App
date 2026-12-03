@@ -1,5 +1,17 @@
 # CookMate · Tiến độ hiện tại
 
+Phase 3.9 đã duyệt 196 ảnh ứng viên, tích hợp 57 ảnh mới và giữ 36 ảnh gốc. Hiện có 93/135 nguyên liệu có ảnh (68,9%), thuộc đủ 13 danh mục. [Báo cáo](INGREDIENT_IMAGES_REPORT.md) · [Checkpoint](INGREDIENT_IMAGES_CHECKPOINT.md).
+
+Phase 3.7 + 3.8 triển khai Trang cá nhân/Hồ sơ, chia sẻ thành quả cục bộ và ba tab Home. Debug build thành công và 30/30 unit test đạt. Emulator xác nhận đăng ảnh thành quả, hồ sơ công khai và cập nhật bảng tin khi theo dõi/bỏ theo dõi. Xem [Phase 3.7](PHASE_3_7_REPORT.md), [Phase 3.8](PHASE_3_8_REPORT.md) và [đối chiếu ảnh](DESIGN_COMPARISON_REPORT.md).
+
+## Phase 3.6 · Hồ sơ công khai
+
+Đã triển khai hồ sơ công khai theo ảnh tham chiếu, lưới món theo tác giả ID, liên kết từ thẻ/chi tiết/tìm kiếm và theo dõi cục bộ đồng bộ với Home. Build debug và 29/29 unit test đạt. [Báo cáo](PHASE_3_6_REPORT.md) · [Checkpoint](PHASE_3_6_CHECKPOINT.md)
+
+## Kiểm toán mạng xã hội nhiều người dùng
+
+Android vận hành cục bộ. Backend tham chiếu có hồ sơ công khai, theo dõi và feed, còn thiếu luồng upload ảnh công thức và danh sách theo tác giả phân trang. Chưa nghiệm thu A/B trên hai thiết bị. [Báo cáo](MULTI_USER_SOCIAL_AUDIT.md)
+
 ## Phase 3.4 · Ảnh công thức
 
 Đã liên kết ảnh cho 45/45 món mẫu, gồm 2 ảnh Wikimedia Commons và 43 minh họa mới. RecipeImage hỗ trợ URI, URL HTTPS, drawable và placeholder. Build debug thành công, 27/27 unit test đạt, emulator xác nhận ảnh đóng gói và placeholder khi offline. [Báo cáo](RECIPE_IMAGES_REPORT.md) · [Checkpoint](RECIPE_IMAGES_CHECKPOINT.md)

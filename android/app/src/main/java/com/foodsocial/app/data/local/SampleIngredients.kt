@@ -89,5 +89,9 @@ private val catalogByName = sampleIngredients.associateBy { ingredientKey(it.nam
 
 internal fun catalogIngredient(id: String): Ingredient = catalogById.getValue(id)
 
-internal fun ingredientArtwork(ingredient: Ingredient): Int? =
-    catalogByName[ingredientKey(ingredient.name)]?.let { ingredientSamplePhotos[it.id] }
+private val catalogByNumber = sampleIngredients.associateBy(Ingredient::catalogId)
+
+internal fun ingredientArtwork(name: String, catalogId: Int? = null, id: String? = null): Int? {
+    val ingredient = catalogByNumber[catalogId] ?: catalogById[id] ?: catalogByName[ingredientKey(name)]
+    return ingredient?.let { ingredientSamplePhotos[it.id] }
+}

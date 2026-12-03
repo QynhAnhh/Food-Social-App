@@ -64,6 +64,7 @@ private fun decodePhoto(resolver: ContentResolver, uri: Uri): Bitmap? {
 }
 
 internal enum class LocalPhotoType(val directory: String, val sizeError: String) {
+    CookingPost("cooking-posts", "Ảnh thành quả tối đa 5 MB."),
     Avatar("avatars", "Ảnh đại diện tối đa 5 MB."),
     Recipe("recipe-photos", "Ảnh công thức tối đa 5 MB."),
     Assistant("ai-previews", "Ảnh xem trước tối đa 5 MB."),
@@ -75,7 +76,7 @@ internal suspend fun storeLocalPhoto(context: Context, uri: Uri, type: LocalPhot
         val resolver = context.contentResolver
         val validationError = photoError(resolver, uri, type.sizeError)
         if (validationError != null) return@withContext null to validationError
-        val appStorage = if (type == LocalPhotoType.Avatar) context.filesDir else context.cacheDir
+        val appStorage = if (type == LocalPhotoType.Avatar || type == LocalPhotoType.CookingPost) context.filesDir else context.cacheDir
         val folder = File(appStorage, type.directory)
         var destination: File? = null
         var saved = false
