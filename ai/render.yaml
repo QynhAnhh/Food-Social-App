@@ -1,0 +1,24 @@
+services:
+  - type: pserv
+    name: cookmate-ai
+    runtime: python
+    rootDir: ai
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements-api.txt && python -m app.artifacts fetch
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1 --no-access-log
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: COOKMATE_PRODUCTION
+        value: "1"
+      - key: COOKMATE_SERVICE_TOKEN
+        sync: false
+      - key: COOKMATE_ARTIFACT_URL
+        sync: false
+      - key: COOKMATE_ARTIFACT_SHA256
+        sync: false
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+
