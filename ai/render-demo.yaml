@@ -14,7 +14,7 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.7"
       - key: COOKMATE_FIREBASE_PROJECT
-        sync: false
+        value: food-social-app-e4c50
       - key: COOKMATE_ARTIFACT_URL
         sync: false
       - key: COOKMATE_ARTIFACT_SHA256

@@ -20,6 +20,14 @@ val apiBaseUrl = (project.findProperty("COOKMATE_API_BASE_URL") as String?)
     ?: localProps.getProperty("COOKMATE_API_BASE_URL")
     ?: "https://food-social-backend.onrender.com/api/v1"
 
+// URL CookMate AI (FastAPI, ai/). Override qua -PCOOKMATE_AI_BASE_URL=... hoặc android/local.properties.
+// - Debug mặc định: AI chạy local trên máy dev (emulator truy cập qua 10.0.2.2)
+// - Release mặc định: service cookmate-ai-demo trên Render (yêu cầu Firebase ID Token)
+val aiBaseUrlOverride = (project.findProperty("COOKMATE_AI_BASE_URL") as String?)
+    ?: localProps.getProperty("COOKMATE_AI_BASE_URL")
+val aiDebugBaseUrl = aiBaseUrlOverride ?: "http://10.0.2.2:8000"
+val aiReleaseBaseUrl = aiBaseUrlOverride ?: "https://cookmate-ai-demo.onrender.com"
+
 android {
     namespace = "com.foodsocial.app"
     compileSdk {
@@ -35,12 +43,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
-        buildConfigField("String", "AI_BASE_URL", "\"\"")
+        buildConfigField("String", "AI_BASE_URL", "\"$aiReleaseBaseUrl\"")
     }
 
     buildTypes {
         debug {
-            buildConfigField("String", "AI_BASE_URL", "\"http://10.0.2.2:8000\"")
+            buildConfigField("String", "AI_BASE_URL", "\"$aiDebugBaseUrl\"")
         }
         release {
             optimization {
