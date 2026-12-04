@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,6 +7,19 @@ plugins {
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.perf)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+// Đọc URL Backend chính thức từ Gradle property (-PCOOKMATE_API_BASE_URL=...) hoặc local.properties
+// Chỉ fallback về emulator localhost trong môi trường dev cục bộ — không tự suy đoán domain production.
+val apiBaseUrl = (project.findProperty("COOKMATE_API_BASE_URL") as String?)
+    ?: localProps.getProperty("COOKMATE_API_BASE_URL")
+    ?: "http://10.0.2.2:5000/api/v1"
 
 android {
     namespace = "com.foodsocial.app"
@@ -20,7 +35,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:5000/api/v1\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {

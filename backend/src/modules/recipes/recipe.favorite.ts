@@ -73,7 +73,7 @@ export async function toggleFavoriteRecipe(
   // kiểm tra công thức nấu ăn có tồn tại trong hệ thống hay không
   const recipe = await prismaClient.recipe.findUnique({
     where: { id: recipeId },
-    select: { id: true, title: true },
+    select: { id: true, title: true, status: true, authorId: true },
   });
 
   if (!recipe) {
@@ -92,6 +92,19 @@ export async function toggleFavoriteRecipe(
       },
     },
   });
+
+  // SEC03: Không cho người khác thả tim mới vào công thức DRAFT / HIDDEN của tác giả khác
+  if (
+    !existingFavorite &&
+    recipe.status &&
+    recipe.status !== 'PUBLISHED' &&
+    recipe.authorId !== userId
+  ) {
+    throw new NotFoundError(
+      'Công thức không tồn tại hoặc đã bị xóa.',
+      ErrorCodes.RECIPE_NOT_FOUND,
+    );
+  }
 
   if (existingFavorite) {
     // đã thả tim -> xóa bản ghi trong bảng favorite_recipes 
@@ -149,11 +162,15 @@ export async function checkFavoriteStatus(
   recipeId: string,
   prismaClient: PrismaClient = defaultPrisma as any,
 ): Promise<FavoriteStatusResult> {
-  const favorite = await prismaClient.favoriteRecipe.findUnique({
+  const favorite = await prismaClient.favoriteRecipe.findFirst({
     where: {
-      userId_recipeId: {
-        userId,
-        recipeId,
+      userId,
+      recipeId,
+      recipe: {
+        OR: [
+          { status: 'PUBLISHED' },
+          { authorId: userId },
+        ],
       },
     },
   });
@@ -166,6 +183,8 @@ export async function checkFavoriteStatus(
 
 /**
  * lấy danh sách các công thức người dùng đã lưu yêu thích
+ * SEC03: Chỉ trả về công thức công khai (PUBLISHED) hoặc công thức do chính người dùng đó sở hữu.
+ * Không lộ bản nháp (DRAFT) hoặc bài bị ẩn (HIDDEN) của tác giả khác.
  */
 export async function getUserFavoriteRecipes(
   userId: string,
@@ -176,12 +195,22 @@ export async function getUserFavoriteRecipes(
   const limit = Math.min(50, Math.max(1, options.limit || 10));
   const skip = (page - 1) * limit;
 
+  const visibleFavoritesWhere = {
+    userId,
+    recipe: {
+      OR: [
+        { status: 'PUBLISHED' as const },
+        { authorId: userId },
+      ],
+    },
+  };
+
   const [total, favorites] = await Promise.all([
     prismaClient.favoriteRecipe.count({
-      where: { userId },
+      where: visibleFavoritesWhere,
     }),
     prismaClient.favoriteRecipe.findMany({
-      where: { userId },
+      where: visibleFavoritesWhere,
       skip,
       take: limit,
       orderBy: { createdAt: 'desc' },
