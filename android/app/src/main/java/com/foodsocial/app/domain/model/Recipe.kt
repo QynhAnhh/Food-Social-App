@@ -3,23 +3,6 @@ package com.foodsocial.app.domain.model
 import java.text.Normalizer
 import java.util.Locale
 
-internal enum class RecipeCategory(val label: String) {
-    StirFry("Món xào"),
-    Soup("Canh"),
-    Vegetarian("Món chay"),
-    Fried("Món chiên"),
-    Braised("Món kho"),
-    Steamed("Món hấp"),
-    Grilled("Món nướng"),
-    Boiled("Món luộc"),
-    NoodleSoup("Món nước"),
-    Breakfast("Ăn sáng"),
-    QuickMeal("Ăn nhanh"),
-    Family("Món gia đình"),
-    Dessert("Tráng miệng"),
-    Salad("Gỏi & cuốn"),
-}
-
 internal data class RecipeIngredient(
     val name: String,
     val amount: String,
@@ -42,9 +25,6 @@ internal enum class CatalogRecipeCategory(val id: Int, val slug: String, val lab
     Bakery(3, "cac-loai-banh", "Các loại bánh"),
 }
 
-internal val RecipeCategory.defaultCatalogCategory: CatalogRecipeCategory
-    get() = if (this == RecipeCategory.Dessert) CatalogRecipeCategory.Dessert else CatalogRecipeCategory.Main
-
 internal data class RecipeStepMedia(
     val image: Int? = null,
     val timerSeconds: Int? = null,
@@ -58,7 +38,6 @@ internal data class Recipe(
     val image: Int? = null,
     val author: String,
     val rating: String? = null,
-    val category: RecipeCategory,
     val minutes: Int,
     val servings: Int,
     val ingredients: List<RecipeIngredient>,
@@ -70,7 +49,7 @@ internal data class Recipe(
     val ratingCount: Int = 0,
     val averageRating: Double? = rating?.replace(',', '.')?.toDoubleOrNull(),
     val createdAt: Long = 0L,
-    val catalogCategory: CatalogRecipeCategory = category.defaultCatalogCategory,
+    val catalogCategory: CatalogRecipeCategory = CatalogRecipeCategory.Main,
     val authorId: String? = null,
     val isPublic: Boolean = true,
     val thumbnailUrl: String? = null,

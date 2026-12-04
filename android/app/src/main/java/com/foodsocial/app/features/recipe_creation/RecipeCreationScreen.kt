@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
-import com.foodsocial.app.domain.model.defaultCatalogCategory
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.data.local.sampleIngredients
 
@@ -93,8 +92,8 @@ internal fun RecipeCreationScreen(
                     error = "Vui lòng nhập tên món.".takeIf { submitted && draft.title.isBlank() })
                 RecipeField("Mô tả : ", draft.description, { onChange(draft.copy(description = it)) }, singleLine = false)
                 FormChoice(
-                    "Nhóm danh mục",
-                    draft.catalogCategory ?: draft.category.defaultCatalogCategory,
+                    "Danh mục món ăn",
+                    draft.catalogCategory,
                     CatalogRecipeCategory.entries,
                     { it.label },
                 ) { onChange(draft.copy(catalogCategory = it)) }

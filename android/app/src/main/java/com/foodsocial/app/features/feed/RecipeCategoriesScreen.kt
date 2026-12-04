@@ -11,14 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.RecipeHeader
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
 
 @Composable
 internal fun RecipeCategoriesScreen(
     recipes: List<Recipe>,
     onBack: () -> Unit,
-    onCategory: (RecipeCategory) -> Unit,
     onCatalogCategory: (CatalogRecipeCategory) -> Unit,
 ) {
     LazyColumn(
@@ -27,13 +25,8 @@ internal fun RecipeCategoriesScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { RecipeHeader("Danh mục món ăn", onBack) }
-        item { Text("Nhóm danh mục", style = MaterialTheme.typography.titleMedium) }
         items(CatalogRecipeCategory.entries, key = { it.slug }) { category ->
             CategoryCard(category.label, recipes.count { it.catalogCategory == category }) { onCatalogCategory(category) }
-        }
-        item { Text("Theo loại món", style = MaterialTheme.typography.titleMedium) }
-        items(RecipeCategory.entries, key = { it.name }) { category ->
-            CategoryCard(category.label, recipes.count { it.category == category }) { onCategory(category) }
         }
     }
 }

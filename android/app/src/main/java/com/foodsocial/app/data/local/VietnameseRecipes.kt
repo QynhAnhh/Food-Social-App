@@ -1,15 +1,29 @@
 package com.foodsocial.app.data.local
 
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
-import com.foodsocial.app.domain.model.RecipeCategory.*
+import com.foodsocial.app.domain.model.CatalogRecipeCategory
+import com.foodsocial.app.domain.model.CatalogRecipeCategory.Dessert
+import com.foodsocial.app.domain.model.CatalogRecipeCategory.Main
 import com.foodsocial.app.domain.model.RecipeIngredient
 
-private val familyKitchenCategories = setOf(Soup, Boiled, Family, Dessert)
+private val familyKitchenIds = setOf(
+    "sour-fish-soup",
+    "malabar-shrimp-soup",
+    "sweet-leaf-pork-soup",
+    "boiled-chicken",
+    "boiled-bok-choy",
+    "boiled-chayote-carrot",
+    "lemongrass-chicken",
+    "stuffed-bitter-melon",
+    "sweet-sour-ribs",
+    "banana-coconut-dessert",
+    "black-bean-dessert",
+    "mango-yogurt",
+)
 
 internal val vietnameseRecipes = listOf(
     localRecipe(
-        "sour-fish-soup", "Canh chua cá lóc", Soup, 35, 4,
+        "sour-fish-soup", "Canh chua cá lóc", Main, 35, 4,
         listOf(
             need("snakehead", "400 g"),
             need("pineapple", "150 g"),
@@ -25,7 +39,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "malabar-shrimp-soup", "Canh mồng tơi nấu tôm", Soup, 22, 3,
+        "malabar-shrimp-soup", "Canh mồng tơi nấu tôm", Main, 22, 3,
         listOf(
             need("malabar-spinach", "250 g"),
             need("shrimp", "180 g"),
@@ -39,7 +53,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "sweet-leaf-pork-soup", "Canh rau ngót thịt bằm", Soup, 25, 3,
+        "sweet-leaf-pork-soup", "Canh rau ngót thịt bằm", Main, 25, 3,
         listOf(
             need("sweet-leaf", "250 g"),
             need("minced-pork", "180 g"),
@@ -53,7 +67,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "water-spinach-garlic", "Rau muống xào tỏi", StirFry, 15, 3,
+        "water-spinach-garlic", "Rau muống xào tỏi", Main, 15, 3,
         listOf(
             need("water-spinach", "350 g"),
             need("garlic", "4 tép"),
@@ -67,7 +81,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "beef-bell-pepper", "Bò xào ớt chuông", StirFry, 25, 3,
+        "beef-bell-pepper", "Bò xào ớt chuông", Main, 25, 3,
         listOf(
             need("beef", "300 g"),
             need("bell-pepper", "2 quả"),
@@ -83,7 +97,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "bok-choy-mushrooms", "Cải thìa xào nấm hương", StirFry, 20, 2,
+        "bok-choy-mushrooms", "Cải thìa xào nấm hương", Main, 20, 2,
         listOf(
             need("bok-choy", "300 g"),
             need("shiitake", "120 g"),
@@ -98,7 +112,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "fried-spring-rolls", "Nem rán", Fried, 55, 4,
+        "fried-spring-rolls", "Nem rán", Main, 55, 4,
         listOf(
             need("rice-paper", "12 lá"),
             need("minced-pork", "300 g"),
@@ -115,7 +129,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "lemongrass-fried-fish", "Cá chiên sả ớt", Fried, 35, 3,
+        "lemongrass-fried-fish", "Cá chiên sả ớt", Main, 35, 3,
         listOf(
             need("tilapia", "1 con"),
             need("lemongrass", "2 cây"),
@@ -130,7 +144,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "braised-pork-eggs", "Thịt kho trứng", Braised, 70, 4,
+        "braised-pork-eggs", "Thịt kho trứng", Main, 70, 4,
         listOf(
             need("pork-belly", "500 g"),
             need("duck-eggs", "4 quả"),
@@ -145,7 +159,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "claypot-fish", "Cá basa kho tộ", Braised, 45, 3,
+        "claypot-fish", "Cá basa kho tộ", Main, 45, 3,
         listOf(
             need("basa", "450 g"),
             need("fish-sauce", "2 thìa canh"),
@@ -160,7 +174,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "ginger-chicken", "Gà kho gừng", Braised, 40, 4,
+        "ginger-chicken", "Gà kho gừng", Main, 40, 4,
         listOf(
             need("chicken", "600 g"),
             need("ginger", "40 g"),
@@ -175,7 +189,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "steamed-fish-ginger", "Cá hấp gừng", Steamed, 30, 3,
+        "steamed-fish-ginger", "Cá hấp gừng", Main, 30, 3,
         listOf(
             need("carp", "600 g"),
             need("ginger", "40 g"),
@@ -189,7 +203,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "steamed-eggs", "Trứng hấp thịt bằm", Steamed, 28, 3,
+        "steamed-eggs", "Trứng hấp thịt bằm", Main, 28, 3,
         listOf(
             need("eggs", "3 quả"),
             need("minced-pork", "120 g"),
@@ -203,7 +217,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "lemongrass-steamed-clams", "Nghêu hấp sả", Steamed, 22, 3,
+        "lemongrass-steamed-clams", "Nghêu hấp sả", Main, 22, 3,
         listOf(
             need("clam", "700 g"),
             need("lemongrass", "3 cây"),
@@ -217,7 +231,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "grilled-lemongrass-pork", "Thịt heo nướng sả", Grilled, 40, 4,
+        "grilled-lemongrass-pork", "Thịt heo nướng sả", Main, 40, 4,
         listOf(
             need("pork", "500 g"),
             need("lemongrass", "3 cây"),
@@ -232,7 +246,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "five-spice-grilled-chicken", "Đùi gà nướng ngũ vị", Grilled, 50, 4,
+        "five-spice-grilled-chicken", "Đùi gà nướng ngũ vị", Main, 50, 4,
         listOf(
             need("chicken-thigh", "4 cái"),
             need("five-spice", "1 thìa cà phê"),
@@ -247,7 +261,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "chili-grilled-shrimp", "Tôm nướng muối ớt", Grilled, 25, 3,
+        "chili-grilled-shrimp", "Tôm nướng muối ớt", Main, 25, 3,
         listOf(
             need("shrimp", "450 g"),
             need("chili", "1 quả"),
@@ -262,7 +276,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "boiled-chicken", "Gà luộc lá chanh", Boiled, 55, 4,
+        "boiled-chicken", "Gà luộc lá chanh", Main, 55, 4,
         listOf(
             need("chicken", "1 con"),
             need("ginger", "40 g"),
@@ -278,7 +292,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "boiled-bok-choy", "Cải thìa luộc", Boiled, 13, 2,
+        "boiled-bok-choy", "Cải thìa luộc", Main, 13, 2,
         listOf(
             need("bok-choy", "350 g"),
             need("salt", "1 nhúm"),
@@ -291,7 +305,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "boiled-chayote-carrot", "Su su và cà rốt luộc", Boiled, 20, 3,
+        "boiled-chayote-carrot", "Su su và cà rốt luộc", Main, 20, 3,
         listOf(
             need("chayote", "2 quả"),
             need("carrots", "1 củ"),
@@ -305,7 +319,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "vegetarian-mushroom-tofu", "Đậu hũ kho nấm", Vegetarian, 30, 3,
+        "vegetarian-mushroom-tofu", "Đậu hũ kho nấm", Main, 30, 3,
         listOf(
             need("tofu", "350 g"),
             need("shiitake", "120 g"),
@@ -320,7 +334,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "vegan-fresh-rolls", "Gỏi cuốn chay", Vegetarian, 30, 3,
+        "vegan-fresh-rolls", "Gỏi cuốn chay", Main, 30, 3,
         listOf(
             need("rice-paper", "10 lá"),
             need("tofu", "250 g"),
@@ -337,7 +351,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "mushroom-rice-porridge", "Cháo nấm", Vegetarian, 45, 3,
+        "mushroom-rice-porridge", "Cháo nấm", Main, 45, 3,
         listOf(
             need("rice", "120 g"),
             need("straw-mushroom", "150 g"),
@@ -352,7 +366,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "homestyle-beef-pho", "Phở bò tại nhà", NoodleSoup, 120, 4,
+        "homestyle-beef-pho", "Phở bò tại nhà", Main, 120, 4,
         listOf(
             need("beef", "600 g"),
             need("pho-noodles", "500 g"),
@@ -368,7 +382,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "chicken-glass-noodles", "Miến gà", NoodleSoup, 50, 4,
+        "chicken-glass-noodles", "Miến gà", Main, 50, 4,
         listOf(
             need("chicken", "650 g"),
             need("vermicelli", "250 g"),
@@ -384,7 +398,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "shrimp-noodle-soup", "Bún tôm cà chua", NoodleSoup, 35, 3,
+        "shrimp-noodle-soup", "Bún tôm cà chua", Main, 35, 3,
         listOf(
             need("shrimp", "350 g"),
             need("rice-noodles", "450 g"),
@@ -401,7 +415,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "sticky-rice-mung-bean", "Xôi đậu xanh", Breakfast, 50, 4,
+        "sticky-rice-mung-bean", "Xôi đậu xanh", Main, 50, 4,
         listOf(
             need("sticky-rice", "350 g"),
             need("mung-beans", "150 g"),
@@ -415,7 +429,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "egg-banh-mi", "Bánh mì trứng ốp la", Breakfast, 12, 2,
+        "egg-banh-mi", "Bánh mì trứng ốp la", Main, 12, 2,
         listOf(
             need("bread", "2 ổ"),
             need("eggs", "2 quả"),
@@ -430,7 +444,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "lotus-chicken-porridge", "Cháo gà hạt sen", Breakfast, 55, 4,
+        "lotus-chicken-porridge", "Cháo gà hạt sen", Main, 55, 4,
         listOf(
             need("rice", "150 g"),
             need("chicken", "450 g"),
@@ -445,7 +459,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "egg-fried-rice", "Cơm chiên trứng", QuickMeal, 15, 2,
+        "egg-fried-rice", "Cơm chiên trứng", Main, 15, 2,
         listOf(
             need("rice", "300 g cơm chín"),
             need("eggs", "2 quả"),
@@ -461,7 +475,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "stirred-noodles-vegetables", "Mì trộn rau củ", QuickMeal, 18, 2,
+        "stirred-noodles-vegetables", "Mì trộn rau củ", Main, 18, 2,
         listOf(
             need("egg-noodles", "200 g"),
             need("carrots", "1 củ"),
@@ -477,7 +491,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "avocado-yogurt-toast", "Bánh mì bơ và sữa chua", QuickMeal, 10, 2,
+        "avocado-yogurt-toast", "Bánh mì bơ và sữa chua", Main, 10, 2,
         listOf(
             need("bread", "4 lát"),
             need("avocado", "1 quả"),
@@ -490,7 +504,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "lemongrass-chicken", "Gà xào sả ớt", Family, 32, 4,
+        "lemongrass-chicken", "Gà xào sả ớt", Main, 32, 4,
         listOf(
             need("chicken", "600 g"),
             need("lemongrass", "3 cây"),
@@ -505,7 +519,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "stuffed-bitter-melon", "Khổ qua nhồi thịt", Family, 45, 4,
+        "stuffed-bitter-melon", "Khổ qua nhồi thịt", Main, 45, 4,
         listOf(
             need("bitter-melon", "3 quả"),
             need("minced-pork", "280 g"),
@@ -520,7 +534,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "sweet-sour-ribs", "Sườn xào chua ngọt", Family, 45, 4,
+        "sweet-sour-ribs", "Sườn xào chua ngọt", Main, 45, 4,
         listOf(
             need("pork-ribs", "600 g"),
             need("sugar", "2 thìa canh"),
@@ -578,7 +592,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "green-papaya-salad", "Gỏi đu đủ tôm", Salad, 30, 3,
+        "green-papaya-salad", "Gỏi đu đủ tôm", Main, 30, 3,
         listOf(
             need("papaya", "350 g xanh"),
             need("shrimp", "250 g"),
@@ -594,7 +608,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "lotus-root-salad", "Gỏi củ sen tôm", Salad, 35, 3,
+        "lotus-root-salad", "Gỏi củ sen tôm", Main, 35, 3,
         listOf(
             need("lotus-root", "300 g"),
             need("shrimp", "200 g"),
@@ -610,7 +624,7 @@ internal val vietnameseRecipes = listOf(
         ),
     ),
     localRecipe(
-        "chicken-cabbage-salad", "Gỏi gà bắp cải", Salad, 35, 4,
+        "chicken-cabbage-salad", "Gỏi gà bắp cải", Main, 35, 4,
         listOf(
             need("chicken-breast", "350 g"),
             need("cabbage", "300 g"),
@@ -632,20 +646,23 @@ private fun need(id: String, amount: String) = catalogIngredient(id).let { Recip
 private fun localRecipe(
     id: String,
     title: String,
-    category: RecipeCategory,
+    catalogCategory: CatalogRecipeCategory,
     minutes: Int,
     servings: Int,
     ingredients: List<RecipeIngredient>,
     steps: List<String>,
-) = Recipe(
-    id = id,
-    title = title,
-    authorId = if (category in familyKitchenCategories) "sample-an" else "sample-cookmate",
-    author = if (category in familyKitchenCategories) "Bếp nhà An" else "Bếp CookMate",
-    category = category,
-    minutes = minutes,
-    servings = servings,
-    ingredients = ingredients,
-    steps = steps,
-    followedAuthor = category !in familyKitchenCategories,
-)
+): Recipe {
+    val isFamilyKitchen = id in familyKitchenIds
+    return Recipe(
+        id = id,
+        title = title,
+        authorId = if (isFamilyKitchen) "sample-an" else "sample-cookmate",
+        author = if (isFamilyKitchen) "Bếp nhà An" else "Bếp CookMate",
+        catalogCategory = catalogCategory,
+        minutes = minutes,
+        servings = servings,
+        ingredients = ingredients,
+        steps = steps,
+        followedAuthor = !isFamilyKitchen,
+    )
+}

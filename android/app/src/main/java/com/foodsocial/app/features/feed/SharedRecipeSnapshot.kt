@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal fun encodeSharedRecipe(recipe: Recipe) = JSONObject()
     .put("id", recipe.id).put("title", recipe.title).put("author", recipe.author)
     .put("authorId", recipe.authorId).put("public", recipe.isPublic)
-    .put("description", recipe.description).put("category", recipe.category.name)
+    .put("description", recipe.description)
     .put("catalog", recipe.catalogCategory.name)
     .put("minutes", recipe.minutes).put("servings", recipe.servings)
     .put("thumbnail", recipe.thumbnailUrl).put("localPhoto", recipe.localPhotoUri)
@@ -30,8 +30,9 @@ internal fun decodeSharedRecipe(json: JSONObject): Recipe {
     return Recipe(
         id = json.getString("id"), title = json.getString("title"), author = json.getString("author"),
         authorId = json.optionalString("authorId"), isPublic = json.getBoolean("public"),
-        description = json.getString("description"), category = RecipeCategory.valueOf(json.getString("category")),
-        catalogCategory = CatalogRecipeCategory.valueOf(json.getString("catalog")),
+        description = json.getString("description"),
+        catalogCategory = CatalogRecipeCategory.entries.firstOrNull { it.name == json.optString("catalog") }
+            ?: CatalogRecipeCategory.Main,
         minutes = json.getInt("minutes"), servings = json.getInt("servings"),
         thumbnailUrl = json.optionalString("thumbnail"), localPhotoUri = json.optionalString("localPhoto"),
         ingredients = List(ingredients.length()) { index ->

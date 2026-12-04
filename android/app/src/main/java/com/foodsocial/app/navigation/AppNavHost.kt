@@ -29,7 +29,6 @@ import com.foodsocial.app.core.designsystem.RecipeHeader
 import com.foodsocial.app.data.local.sampleRecipes
 import com.foodsocial.app.data.local.sampleIngredients
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.ShoppingItem
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
@@ -254,12 +253,6 @@ private fun CookMateNavigation(
         }
     }
 
-    fun openCategory(category: RecipeCategory) {
-        navController.navigate("${AppDestination.CategoryRecipes.route}/${category.name}") {
-            launchSingleTop = true
-        }
-    }
-
     fun switchTab(destination: AppDestination) {
         if (destination.route == navController.currentDestination?.route) return
         if (destination == AppDestination.Home) {
@@ -446,7 +439,8 @@ private fun CookMateNavigation(
             }
             composable(AppDestination.Categories.route) {
                 RecipeCategoriesScreen(
-                    allRecipes, onBack = { navController.popBackStack() }, onCategory = ::openCategory,
+                    allRecipes,
+                    onBack = { navController.popBackStack() },
                     onCatalogCategory = { category ->
                         navController.navigate("${AppDestination.CategoryRecipes.route}/${category.slug}") { launchSingleTop = true }
                     },
@@ -480,13 +474,12 @@ private fun CookMateNavigation(
             }
             composable("${AppDestination.CategoryRecipes.route}/{$CategoryName}") { entry ->
                 val key = entry.arguments?.getString(CategoryName)
-                val category = RecipeCategory.entries.firstOrNull { it.name == key }
                 val catalogCategory = CatalogRecipeCategory.entries.firstOrNull { it.slug == key }
-                val recipes = remember(category, catalogCategory, allRecipes) {
-                    allRecipes.filter { it.category == category || it.catalogCategory == catalogCategory }
+                val recipes = remember(catalogCategory, allRecipes) {
+                    allRecipes.filter { it.catalogCategory == catalogCategory }
                 }
                 SearchScreen(recipes, favorites, false, { navController.popBackStack() }, { openRecipe(it) }, ::toggleFavorite, filterStore,
-                    title = category?.label ?: catalogCategory?.label ?: AppDestination.CategoryRecipes.title, allergyKeys = allergyKeys, allergyIds = allergyIds.toSet(),
+                    title = catalogCategory?.label ?: AppDestination.CategoryRecipes.title, allergyKeys = allergyKeys, allergyIds = allergyIds.toSet(),
                     allergyNames = allergyNames, canEditAllergies = !guest, onEditAllergies = ::editAllergies)
             }
             composable("${AppDestination.HomeSection.route}/{$SectionName}/{$Following}") { entry ->

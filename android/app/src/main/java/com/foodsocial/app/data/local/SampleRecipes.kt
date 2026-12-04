@@ -1,7 +1,7 @@
 package com.foodsocial.app.data.local
 
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
+import com.foodsocial.app.domain.model.CatalogRecipeCategory
 import com.foodsocial.app.domain.model.RecipeIngredient
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.RecipeStepMedia
@@ -16,7 +16,7 @@ internal val sampleRecipes = (listOf(
         authorId = "sample-cookmate",
         rating = "4,5",
         ratingCount = 2,
-        category = RecipeCategory.StirFry,
+        catalogCategory = CatalogRecipeCategory.Main,
         minutes = 15,
         servings = 2,
         ingredients = listOf(
@@ -39,7 +39,7 @@ internal val sampleRecipes = (listOf(
         authorId = "sample-an",
         rating = "4,7",
         ratingCount = 10,
-        category = RecipeCategory.Soup,
+        catalogCategory = CatalogRecipeCategory.Main,
         minutes = 20,
         servings = 3,
         ingredients = listOf(
@@ -63,7 +63,7 @@ internal val sampleRecipes = (listOf(
         authorId = "sample-cookmate",
         rating = "4,8",
         ratingCount = 5,
-        category = RecipeCategory.Vegetarian,
+        catalogCategory = CatalogRecipeCategory.Main,
         minutes = 25,
         servings = 2,
         ingredients = listOf(
@@ -86,7 +86,7 @@ internal val sampleRecipes = (listOf(
         authorId = "sample-minh",
         rating = "4,6",
         ratingCount = 5,
-        category = RecipeCategory.Fried,
+        catalogCategory = CatalogRecipeCategory.Main,
         minutes = 35,
         servings = 2,
         ingredients = listOf(

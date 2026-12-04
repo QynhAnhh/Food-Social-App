@@ -166,7 +166,7 @@ internal fun RecipeCard(
             Text("${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    recipe.category.label,
+                    recipe.catalogCategory.label,
                     modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.primary,

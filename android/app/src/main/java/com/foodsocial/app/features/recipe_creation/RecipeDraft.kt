@@ -1,11 +1,9 @@
 package com.foodsocial.app.features.recipe_creation
 
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeCategory
 import com.foodsocial.app.domain.model.RecipeIngredient
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
-import com.foodsocial.app.domain.model.defaultCatalogCategory
 import com.foodsocial.app.domain.model.RecipeStepMedia
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.toShoppingItem
@@ -27,7 +25,6 @@ internal data class StepMediaDraft(
 
 internal data class RecipeDraft(
     val title: String = "",
-    val category: RecipeCategory = RecipeCategory.Family,
     val minutes: String = "",
     val servings: String = "",
     val image: Int? = null,
@@ -37,7 +34,7 @@ internal data class RecipeDraft(
     val description: String = "",
     val dietaryRegimes: Set<DietaryRegime> = emptySet(),
     val stepMedia: Map<Int, StepMediaDraft> = emptyMap(),
-    val catalogCategory: CatalogRecipeCategory? = null,
+    val catalogCategory: CatalogRecipeCategory = CatalogRecipeCategory.Main,
     val localPhotoUri: String? = null,
 ) {
     val isDirty: Boolean get() = this != RecipeDraft()
@@ -67,7 +64,6 @@ internal data class RecipeDraft(
     companion object {
         fun fromRecipe(recipe: Recipe) = RecipeDraft(
             title = recipe.title,
-            category = recipe.category,
             minutes = recipe.minutes.toString(),
             servings = recipe.servings.toString(),
             image = recipe.image,
@@ -91,7 +87,6 @@ internal data class RecipeDraft(
         return Recipe(
             id = id,
             title = title.trim(),
-            category = category,
             minutes = checkNotNull(validMinutes),
             servings = checkNotNull(validServings),
             image = image,
@@ -104,7 +99,7 @@ internal data class RecipeDraft(
             dietaryRegimes = dietaryRegimes,
             stepMedia = stepMedia.mapValues { (_, media) -> RecipeStepMedia(media.image, media.seconds, media.note.trim().ifBlank { null }, media.localPhotoUri) },
             createdAt = System.currentTimeMillis(),
-            catalogCategory = catalogCategory ?: category.defaultCatalogCategory,
+            catalogCategory = catalogCategory,
         )
     }
 }
