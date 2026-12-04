@@ -97,7 +97,7 @@ internal fun RecipeOverview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "${recipe.minutes} phút · ${recipe.servings} khẩu phần" + recipe.difficulty?.let { " · ${it.label}" }.orEmpty(),
+                "${recipe.minutes} phút · ${recipe.servings} khẩu phần",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
             )

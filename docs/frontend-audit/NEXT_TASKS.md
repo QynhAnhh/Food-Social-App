@@ -1,5 +1,7 @@
 # CookMate · Việc tiếp theo
 
+Nghiệm thu Phase 3.11 theo [báo cáo](PHASE_3_11_REPORT.md). Chạy các ca hồi quy chưa xác nhận trong báo cáo. Chốt hợp đồng ảnh review, cơ chế upload và giới hạn với nhóm Backend. Phase 4 chờ phân công.
+
 Nghiệm thu Phase 3.10 theo [báo cáo](PHASE_3_10_REPORT.md). Chốt xác thực, upload, vòng đời bản nháp và chia sẻ có dẫn nguồn theo [bàn giao](FRONTEND_HANDOVER.md) trước khi giao tích hợp. Ngừng bổ sung ảnh nguyên liệu.
 
 

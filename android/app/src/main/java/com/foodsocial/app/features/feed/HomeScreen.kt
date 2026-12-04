@@ -114,7 +114,6 @@ internal fun HomeScreen(
                             onOpenAuthor = onOpenAuthor?.let { { it(recipe) } },
                             authorAvatar = author?.let { { PublicCookAvatar(it, Modifier.size(18.dp)) } },
                             imageRatio = 1f,
-                            favoriteFirst = true,
                         )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))

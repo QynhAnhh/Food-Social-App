@@ -2,7 +2,6 @@ package com.foodsocial.app.features.recipe_creation
 
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeCategory
-import com.foodsocial.app.domain.model.RecipeDifficulty
 import com.foodsocial.app.domain.model.RecipeIngredient
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
@@ -31,7 +30,6 @@ internal data class RecipeDraft(
     val category: RecipeCategory = RecipeCategory.Family,
     val minutes: String = "",
     val servings: String = "",
-    val difficulty: RecipeDifficulty? = null,
     val image: Int? = null,
     val thumbnailUrl: String = "",
     val ingredients: List<RecipeIngredientDraft> = emptyList(),
@@ -72,7 +70,6 @@ internal data class RecipeDraft(
             category = recipe.category,
             minutes = recipe.minutes.toString(),
             servings = recipe.servings.toString(),
-            difficulty = recipe.difficulty,
             image = recipe.image,
             thumbnailUrl = recipe.thumbnailUrl.orEmpty(),
             ingredients = recipe.ingredients.map(RecipeIngredientDraft::fromRecipe),
@@ -97,7 +94,6 @@ internal data class RecipeDraft(
             category = category,
             minutes = checkNotNull(validMinutes),
             servings = checkNotNull(validServings),
-            difficulty = difficulty,
             image = image,
             author = author,
             thumbnailUrl = thumbnailUrl.trim().ifBlank { null },

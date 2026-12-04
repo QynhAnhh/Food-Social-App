@@ -1,5 +1,7 @@
 # CookMate · Tiến độ hiện tại
 
+Phase 3.11 chuẩn hóa RecipeCard, thêm đánh giá có ảnh cục bộ và bỏ độ khó. Build debug, 32/32 test đạt. Emulator xác nhận chọn/đổi ảnh, xem lớn và lưu review khi khởi động lại. Đã xác nhận thẻ công thức mới không ảnh ở 360 dp. [Báo cáo](PHASE_3_11_REPORT.md) · [Dọn mã](FINAL_CODE_CLEANUP_REPORT.md).
+
 Phase 3.10 thay thế quyết định cũ về ảnh nguyên liệu, kcal, Cộng đồng và Bài đăng. Các thao tác tài khoản yêu cầu phiên đăng nhập. Build debug và 30/30 unit test đạt. Xem [báo cáo](PHASE_3_10_REPORT.md) và [UI Quality Review](FINAL_UI_UX_REVIEW.md).
 
 Phase 3.9 đã duyệt 196 ảnh ứng viên, tích hợp 57 ảnh mới và giữ 36 ảnh gốc. Hiện có 93/135 nguyên liệu có ảnh (68,9%), thuộc đủ 13 danh mục. [Báo cáo](INGREDIENT_IMAGES_REPORT.md) · [Checkpoint](INGREDIENT_IMAGES_CHECKPOINT.md).

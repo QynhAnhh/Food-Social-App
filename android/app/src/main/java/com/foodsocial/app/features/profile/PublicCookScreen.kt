@@ -160,8 +160,8 @@ internal fun PublicCookScreen(
                             Text("Bản nháp", style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary)
                         }
-                        val rating = recipe.rating?.let { "★ $it" } ?: "Chưa đánh giá"
-                        Text("$rating · ${recipe.minutes} phút", Modifier.padding(horizontal = 6.dp),
+                        com.foodsocial.app.core.designsystem.RecipeRating(recipe.rating)
+                        Text("${recipe.minutes} phút", Modifier.padding(horizontal = 6.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

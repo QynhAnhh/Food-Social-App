@@ -25,3 +25,14 @@
 - [Chi tiết món](screenshots/phase-3-10/recipe-360.png), [Hoàn thành nấu](screenshots/phase-3-10/cooking-complete-360.png) và [Bản nháp](screenshots/phase-3-10/draft-360.png): ảnh món co đúng tỷ lệ, CTA hoàn thành phân biệt về hình thức, nháp có biểu tượng khóa.
 - [Cá nhân khi là khách](screenshots/phase-3-10/guest-profile-360.png) có logo, tiêu đề, CTA và lối về Trang chủ. [Yêu cầu đăng nhập](screenshots/phase-3-10/guest-guard-360.png) dùng một dialog chung.
 - [Bộ lọc cá nhân](screenshots/phase-3-10/preset-360.png): đã tạo preset thử nghiệm, cuộn để xem đầy đủ tên xanh đậm, trạng thái, Sửa/Xóa và hai nút cuối cố định. Khác mẫu ở nền sheet và viền card theo theme.
+
+
+## Phase 3.11 · Thẻ công thức và đánh giá
+
+Đã mở ba ảnh recipe-card-layout-error.png, recipe-review-reference.png và design-reference.png. Ảnh thẻ xác định các hàng cần căn theo nhau gồm ảnh, tiêu đề, tác giả, đánh giá và thao tác. Ảnh review định hướng sao vàng, ô nhận xét đa dòng, thumbnail vuông và CTA xanh. Ảnh design-reference cung cấp bối cảnh giữ lại thẻ chữ nguyên liệu và bộ lọc đã lưu từ Phase 3.10.
+
+[Trang chủ 411 dp](screenshots/phase-3-11/home-411.png) cho thấy các thẻ cùng hàng căn đúng, tên có vùng hai dòng và món chưa đánh giá có sao vàng. So với [Phase 3.10](screenshots/phase-3-10/home-360.png), hàng độ khó đã được thay bằng bố cục rating/thời gian nhất quán. Review emulator vòng đầu cho thấy khi chỉ có một ảnh, preview bị kéo quá rộng. Đã sửa thumbnail vuông cỡ cố định trong form và danh sách, vẫn giữ dialog xem lớn.
+
+Đã build lại, xem trực tiếp [form có thumbnail](screenshots/phase-3-11/review-preview-411.png) và [review đã lưu](screenshots/phase-3-11/review-card-411.png). Ảnh form 76 dp và ảnh card 64 dp, CTA xanh, vị trí thêm/bỏ ảnh theo hàng riêng để giữ vùng chạm. Có thể phóng to qua dialog. [Trang chủ 320 dp](screenshots/phase-3-11/home-320.png) và [Bộ lọc 320 dp](screenshots/phase-3-11/filter-320.png) giữ các nút trong viewport. Nửa thẻ tiếp theo ở mép danh sách ngang là điểm bắt đầu cuộn.
+
+Phiên khôi phục đã xem trực tiếp [thẻ công thức mới và thẻ có ảnh cạnh nhau ở 360 dp](screenshots/phase-3-11/new-unrated-card.png). Hai thẻ cùng chiều cao, vị trí avatar, sao, thời gian và yêu thích thẳng hàng. Tên dài chiếm hai dòng, placeholder giữ đúng khung ảnh.

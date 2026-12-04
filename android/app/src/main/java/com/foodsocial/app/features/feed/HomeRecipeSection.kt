@@ -1,13 +1,11 @@
 package com.foodsocial.app.features.feed
 
 import com.foodsocial.app.domain.model.Recipe
-import com.foodsocial.app.domain.model.RecipeDifficulty
 
 internal enum class HomeRecipeSection(val title: String) {
     Recommended("Món ăn đề xuất"),
     Popular("Món Việt phổ biến"),
-    Easy("Món dễ nấu"),
-    Quick("Món dưới 30 phút"),
+    Quick("Món nấu nhanh"),
     Discover("Khám phá thêm");
 
     fun titleFor(following: Boolean): String = if (following && this == Recommended) "Món từ người đang theo dõi" else title
@@ -19,7 +17,6 @@ internal enum class HomeRecipeSection(val title: String) {
         return when (this) {
             Recommended -> feed
             Popular -> feed.filter { it.id in popularIds }
-            Easy -> feed.filter { it.difficulty == RecipeDifficulty.Easy }
             Quick -> feed.filter { it.minutes < 30 }.sortedBy { it.minutes }
             Discover -> feed.asReversed()
         }

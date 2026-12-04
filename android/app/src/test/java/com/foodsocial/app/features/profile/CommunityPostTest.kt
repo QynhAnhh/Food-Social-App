@@ -1,19 +1,18 @@
 ﻿package com.foodsocial.app.features.profile
 
 import com.foodsocial.app.features.feed.CookingPost
-import com.foodsocial.app.features.feed.byAuthors
+import com.foodsocial.app.features.feed.recipeShares
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommunityPostTest {
     @Test
-    fun followUsesPostAuthorIndependentlyOfOriginalRecipe() {
-        val recipeId = "recipe-by-an"
-        val resultByMinh = CookingPost("post-minh", "sample-minh", recipeId, "Bữa tối", null, 1)
-        val resultByAn = CookingPost("post-an", "sample-an", recipeId, "", null, 2)
-        val posts = listOf(resultByMinh, resultByAn)
-        assertEquals(listOf(resultByMinh), posts.byAuthors(setOf("sample-minh")))
-        assertEquals(emptyList<CookingPost>(), posts.byAuthors(emptySet()))
-        assertEquals(recipeId, posts.byAuthors(setOf("sample-minh")).single().recipeId)
+    fun onlyExplicitRecipeSharesAreExposedKeepingOriginalRecipeId() {
+        val recipeId = "tomato-eggs"
+        val old = CookingPost("post-minh", "sample-minh", recipeId, "Bữa tối", null, 1)
+        val draft = CookingPost("post-an", "sample-an", recipeId, "", null, 2, recipeShare = true, draft = true)
+        assertEquals(listOf(draft), listOf(old, draft).recipeShares())
+        assertEquals(recipeId, draft.recipeId)
+        assertEquals("sample-an", draft.authorId)
     }
 }

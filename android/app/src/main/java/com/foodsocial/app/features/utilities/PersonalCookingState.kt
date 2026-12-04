@@ -10,8 +10,10 @@ import java.util.UUID
 
 internal data class RecipeEdit(val recipeId: String, val original: RecipeDraft, val draft: RecipeDraft)
 
-internal class PersonalCookingState : ViewModel() {
-    val interactions = com.foodsocial.app.features.recipe_detail.RecipeInteractions()
+internal class PersonalCookingState(
+    val interactions: com.foodsocial.app.features.recipe_detail.RecipeInteractions =
+        com.foodsocial.app.features.recipe_detail.RecipeInteractions(),
+) : ViewModel() {
     var draft by mutableStateOf(RecipeDraft())
     var recipes by mutableStateOf(emptyList<Recipe>())
         private set

@@ -16,7 +16,7 @@ internal data class CookingPost(
     val sourceSnapshot: Recipe? = null,
 )
 
-internal fun List<CookingPost>.byAuthors(ids: Set<String>) = filter { it.authorId in ids }
+internal fun List<CookingPost>.recipeShares() = filter(CookingPost::recipeShare)
 
 internal class CommunityStore(private val prefs: SharedPreferences) {
     private val samples = listOf(

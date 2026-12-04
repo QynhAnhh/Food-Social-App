@@ -92,7 +92,15 @@ private val recipeDetailRoute = "${AppDestination.RecipeDetail.route}/{$RecipeId
 private val cookingGuideRoute = "${AppDestination.CookingGuide.route}/{$RecipeId}?tab={$SourceTab}"
 
 @Composable
-internal fun AppNavHost(personal: PersonalCookingState = viewModel()) {
+internal fun AppNavHost() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val personal: PersonalCookingState = viewModel(factory = viewModelFactory {
+        initializer {
+            PersonalCookingState(com.foodsocial.app.features.recipe_detail.RecipeInteractions(
+                context.getSharedPreferences("cookmate-reviews", Context.MODE_PRIVATE),
+            ))
+        }
+    })
     var largeText by rememberSaveable { mutableStateOf(false) }
     val deviceDensity = LocalDensity.current
     val appDensity = remember(deviceDensity, largeText) {
@@ -185,7 +193,7 @@ private fun CookMateNavigation(
     }
     val favorites = favoriteIds.toSet()
     val originals = (personal.recipes + sampleRecipes).associateBy(Recipe::id)
-    val shares = communityStore.posts.filter { it.recipeShare }
+    val shares = communityStore.posts.recipeShares()
     val sharedRecipes = shares.mapNotNull { post ->
         val original = (originals[post.recipeId] ?: post.sourceSnapshot)?.takeIf { it.isPublic || it.authorId == post.authorId }
         val author = cooks.firstOrNull { it.id == post.authorId }
@@ -774,7 +782,7 @@ private fun CookMateNavigation(
                             context.getSharedPreferences("cookmate-profile-$key", Context.MODE_PRIVATE)
                                 .getStringSet("followedAuthorIds", emptySet()).orEmpty().contains(viewerId)
                         }),
-                    myRecipes + sharedRecipes.filter { it.authorId == viewerId }, false, true,
+                    (myRecipes + sharedRecipes.filter { it.authorId == viewerId }).map { recipesById[it.id] ?: it }, false, true,
                     onBack = { openTab(AppDestination.Home) },
                     onFollow = {},
                     onRecipe = {

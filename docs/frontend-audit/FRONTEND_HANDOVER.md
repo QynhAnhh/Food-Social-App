@@ -18,3 +18,9 @@ Khách có thể xem công thức công khai, tìm kiếm, hồ sơ công khai, 
 Tách URI ảnh cục bộ khỏi thumbnailUrl. recipes transaction yêu cầu thumbnailUrl khi tạo. Chốt upload ảnh món và ảnh bước nấu rồi mới gửi URL theo DTO. Chốt API truy xuất theo tác giả, vòng đời DRAFT/PUBLISHED, phạm vi chia sẻ lại có dẫn nguồn và chính sách restore bản nháp. UI cục bộ không gọi API hoặc nhân bản nội dung của tác giả khác qua POST /recipes. Nội dung Cộng đồng cũ được giữ trong preferences, không tự chuyển thành công thức đã đăng.
 
 Ưu tiên tích hợp theo thứ tự auth → hồ sơ và quyền → đọc recipes/feed → ghi dữ liệu và upload theo hợp đồng đã chốt. Kết quả kiểm thử và giới hạn được ghi trong PHASE_3_10_REPORT.md.
+
+### Cập nhật Phase 3.11
+
+Trên origin/develop, social.routes.ts đăng ký GET/POST /social/recipes/:recipeId/reviews và PUT theo reviewId. social.controller.ts kiểm tra rating 1–5, comment tối đa 1000 ký tự và cập nhật trung bình. Prisma Review có khóa duy nhất recipeId/userId, không có trường ảnh. Cooksnap có imageUrl riêng. Android review dùng SharedPreferences và ảnh riêng trong filesDir, tối đa tạm thời 3 ảnh, mỗi ảnh 5 MB. Khi tích hợp cần chốt DTO ảnh, endpoint upload, quyền xóa ảnh, giới hạn và vòng đời tệp. Không thấy trường difficulty trong Prisma/backend/src của ref đã đối chiếu. Không truyền giá trị thay thế.
+
+Kiểm thử khôi phục đã xác nhận tạo công thức không ảnh, Đề xuất, chi tiết và Back trên APK debug. Lint còn chờ dependency. Xem PHASE_3_11_REPORT.md và FINAL_UI_UX_REVIEW.md để biết phạm vi đã kiểm thử.

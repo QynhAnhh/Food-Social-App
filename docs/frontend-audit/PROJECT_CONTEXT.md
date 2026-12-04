@@ -1,5 +1,7 @@
 # CookMate · Ngữ cảnh dự án
 
+Phase 3.11 dùng RecipeRating và RatingGold ở Android. RecipeInteractions lưu review theo khóa công thức/tài khoản, ảnh trong filesDir. Độ khó đã bỏ khỏi UI và model. Home phân nhóm món nhanh theo thời gian. Ảnh review giới hạn cục bộ 3 ảnh, mỗi ảnh tối đa 5 MB.
+
 Phase 3.10 bỏ ảnh nguyên liệu, kcal, Cộng đồng và Bài đăng trên hồ sơ. Kho chia sẻ cục bộ giữ dữ liệu cũ, bản chia sẻ mới liên kết công thức gốc và khóa tài khoản. Xem [bàn giao](FRONTEND_HANDOVER.md).
 
 Ảnh nguyên liệu Android dùng mapping drawable tập trung trong SamplePhotoResources.kt, tra từ catalogId/ID hoặc tên chuẩn hóa qua SampleIngredients.kt. IngredientThumbnail tái sử dụng ảnh đóng gói ở các màn liên quan. Nguồn và giấy phép trong assets/sample-photo-credits.tsv.

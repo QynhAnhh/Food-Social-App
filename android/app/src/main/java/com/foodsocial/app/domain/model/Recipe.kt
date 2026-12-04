@@ -20,12 +20,6 @@ internal enum class RecipeCategory(val label: String) {
     Salad("Gỏi & cuốn"),
 }
 
-internal enum class RecipeDifficulty(val label: String) {
-    Easy("Dễ"),
-    Medium("Vừa"),
-    Hard("Khó"),
-}
-
 internal data class RecipeIngredient(
     val name: String,
     val amount: String,
@@ -65,7 +59,6 @@ internal data class Recipe(
     val author: String,
     val rating: String? = null,
     val category: RecipeCategory,
-    val difficulty: RecipeDifficulty?,
     val minutes: Int,
     val servings: Int,
     val ingredients: List<RecipeIngredient>,

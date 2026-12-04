@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -141,9 +142,7 @@ internal fun RecipeCard(
     actions: @Composable () -> Unit = {},
     onOpenAuthor: (() -> Unit)? = null,
     authorAvatar: (@Composable () -> Unit)? = null,
-    image: (@Composable () -> Unit)? = null,
     imageRatio: Float = 1.35f,
-    favoriteFirst: Boolean = false,
 ) {
     Card(
         onClick = onOpen,
@@ -151,25 +150,29 @@ internal fun RecipeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (image != null) image() else RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(imageRatio))
-            Text(recipe.title, style = MaterialTheme.typography.titleSmall)
+            RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(imageRatio))
+            Text(recipe.title, style = MaterialTheme.typography.titleSmall, minLines = 2, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Row(onOpenAuthor?.let { Modifier.clickable(onClick = it) } ?: Modifier,
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                authorAvatar?.invoke()
-                Text(recipe.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    if (authorAvatar != null) authorAvatar()
+                    else Icon(Icons.Rounded.PersonOutline, null, Modifier.fillMaxSize(),
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+                Text(recipe.author, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val rating = recipe.rating?.let { "★ $it · " }.orEmpty()
-            Text("$rating${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
-            recipe.difficulty?.let { Text("Độ khó: ${it.label}", style = MaterialTheme.typography.bodySmall) }
+            RecipeRating(recipe.rating)
+            Text("${recipe.minutes} phút", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (favoriteFirst) FavoriteButton(recipe, saved, onToggleFavorite)
                 Text(
                     recipe.category.label,
                     modifier = Modifier.weight(1f),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium,
                 )
-                if (!favoriteFirst) FavoriteButton(recipe, saved, onToggleFavorite)
+                FavoriteButton(recipe, saved, onToggleFavorite)
             }
             actions()
         }

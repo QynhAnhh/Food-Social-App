@@ -8,7 +8,7 @@ internal fun encodeSharedRecipe(recipe: Recipe) = JSONObject()
     .put("id", recipe.id).put("title", recipe.title).put("author", recipe.author)
     .put("authorId", recipe.authorId).put("public", recipe.isPublic)
     .put("description", recipe.description).put("category", recipe.category.name)
-    .put("catalog", recipe.catalogCategory.name).put("difficulty", recipe.difficulty?.name)
+    .put("catalog", recipe.catalogCategory.name)
     .put("minutes", recipe.minutes).put("servings", recipe.servings)
     .put("thumbnail", recipe.thumbnailUrl).put("localPhoto", recipe.localPhotoUri)
     .put("diet", JSONArray(recipe.dietaryRegimes.map { it.name }))
@@ -32,7 +32,6 @@ internal fun decodeSharedRecipe(json: JSONObject): Recipe {
         authorId = json.optionalString("authorId"), isPublic = json.getBoolean("public"),
         description = json.getString("description"), category = RecipeCategory.valueOf(json.getString("category")),
         catalogCategory = CatalogRecipeCategory.valueOf(json.getString("catalog")),
-        difficulty = json.optionalString("difficulty")?.let(RecipeDifficulty::valueOf),
         minutes = json.getInt("minutes"), servings = json.getInt("servings"),
         thumbnailUrl = json.optionalString("thumbnail"), localPhotoUri = json.optionalString("localPhoto"),
         ingredients = List(ingredients.length()) { index ->

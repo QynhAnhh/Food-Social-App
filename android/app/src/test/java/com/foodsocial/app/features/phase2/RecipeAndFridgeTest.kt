@@ -115,7 +115,6 @@ class RecipeAndFridgeTest {
             .removeStep(0)
         assertEquals(second.id, reduced.stepMedia.getValue(0).id)
         val recipe = requireNotNull(reduced.toRecipe("local", "Bếp nhà"))
-        assertNull(recipe.difficulty)
         assertEquals("1.5 quả", recipe.ingredients.single().amount)
         assertEquals(120, recipe.stepMedia[0]?.timerSeconds)
         assertEquals("file:///second", recipe.stepMedia[0]?.localPhotoUri)
