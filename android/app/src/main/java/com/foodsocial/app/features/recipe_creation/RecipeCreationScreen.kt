@@ -44,7 +44,8 @@ internal fun RecipeCreationScreen(
     }
     fun findCatalog(name: String): Ingredient? = activeCatalog.firstOrNull {
         it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
-    } ?: catalogIngredient(name)
+    } ?: catalogIngredient(name, activeCatalog)
+    val draftValid = draft.isValidFor(activeCatalog)
     val hasCoverPhoto = !draft.localPhotoUri.isNullOrBlank() || draft.thumbnailUrl.isNotBlank() || draft.image != null
     var submitted by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -123,6 +124,7 @@ internal fun RecipeCreationScreen(
             Text("Ảnh bìa công thức (bắt buộc khi đăng công khai)", style = MaterialTheme.typography.titleMedium)
             PhotoControls(
                 draft.localPhotoUri, draft.image, "ảnh công thức", isSavingPhoto,
+                remoteUrl = draft.thumbnailUrl.takeIf { it.isNotBlank() },
                 onChoose = { choosePhoto("cover") },
                 onRemove = {
                     photoError = null
@@ -157,7 +159,11 @@ internal fun RecipeCreationScreen(
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecipeField("Tên nguyên liệu ${index + 1}", ingredient.name, { name ->
                         val matched = findCatalog(name)
-                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name, unit = matched?.unit.orEmpty()))))
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(
+                            name = name,
+                            unit = matched?.unit.orEmpty(),
+                            catalogId = matched?.catalogId,
+                        ))))
                     }, error = when {
                         submitted && findCatalog(ingredient.name) == null -> "Chọn nguyên liệu từ danh mục."
                         submitted && duplicates -> "Nguyên liệu đã có trong công thức."
@@ -167,7 +173,11 @@ internal fun RecipeCreationScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             activeCatalog.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
                                 SuggestionChip(onClick = {
-                                    onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name, unit = item.unit))))
+                                    onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(
+                                        name = item.name,
+                                        unit = item.unit,
+                                        catalogId = item.catalogId,
+                                    ))))
                                 }, label = { Text("${item.name} (${item.unit})") })
                             }
                         }
@@ -227,8 +237,9 @@ internal fun RecipeCreationScreen(
                     { updateMedia(media.copy(note = it)) }, singleLine = false)
                 PhotoControls(
                     media.localPhotoUri, media.image, "ảnh bước ${index + 1}", isSavingPhoto,
+                    remoteUrl = media.imageUrl,
                     onChoose = { choosePhoto(media.id) },
-                    onRemove = { updateMedia(media.copy(localPhotoUri = null, image = null)) },
+                    onRemove = { updateMedia(media.copy(localPhotoUri = null, image = null, imageUrl = null)) },
                 )
                 if (photoErrorTarget == media.id) photoError?.let { FormError(it) }
                 TextButton(onClick = { onChange(draft.removeStep(index)) }) { Text("Xóa bước ${index + 1}") }
@@ -237,13 +248,13 @@ internal fun RecipeCreationScreen(
         item("submit") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.addStep()) }) { Text("Thêm bước nấu") }
-                if (submitted && !draft.isValid) FormError("Kiểm tra các trường còn trống hoặc sai định dạng.")
+                if (submitted && !draftValid) FormError("Kiểm tra các trường còn trống hoặc sai định dạng.")
                 if (onSaveDraft != null) {
                     OutlinedButton(
                         shape = MaterialTheme.shapes.small,
                         onClick = {
                             submitted = true
-                            if (!isSavingPhoto && draft.isValid) onSaveDraft()
+                            if (!isSavingPhoto && draftValid) onSaveDraft()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isSavingPhoto,
@@ -253,7 +264,7 @@ internal fun RecipeCreationScreen(
                     "Xem trước & Đăng công khai",
                     {
                         submitted = true
-                        if (!isSavingPhoto && draft.isValid && hasCoverPhoto) onPreview()
+                        if (!isSavingPhoto && draftValid && hasCoverPhoto) onPreview()
                     },
                     Modifier.fillMaxWidth(),
                     enabled = !isSavingPhoto,
@@ -319,15 +330,20 @@ private fun PhotoControls(
     artwork: Int?,
     label: String,
     busy: Boolean,
+    remoteUrl: String? = null,
     onChoose: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val hasPhoto = uri != null || artwork != null
+    val hasPhoto = uri != null || artwork != null || !remoteUrl.isNullOrBlank()
     OutlinedButton(onClick = onChoose, enabled = !busy, shape = MaterialTheme.shapes.small) {
         Text(if (hasPhoto) "Đổi $label" else "Chọn $label từ thiết bị")
     }
     if (hasPhoto) {
-        val photo by rememberLocalPhoto(uri)
+        val localPhoto by rememberLocalPhoto(uri)
+        val remotePhoto by com.foodsocial.app.core.media.rememberRemoteRecipePhoto(
+            remoteUrl.takeIf { localPhoto == null },
+        )
+        val photo = localPhoto ?: remotePhoto
         val modifier = Modifier.width(160.dp).height(100.dp)
         photo?.let {
             Image(it, "Xem trước $label", modifier.clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)

@@ -4,11 +4,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.foodsocial.app.data.local.sampleIngredients
 import com.foodsocial.app.domain.model.*
 import com.foodsocial.app.features.recipe_creation.RecipeDraft
 import java.util.UUID
 
-internal data class RecipeEdit(val recipeId: String, val original: RecipeDraft, val draft: RecipeDraft)
+internal data class RecipeEdit(
+    val recipeId: String,
+    val original: RecipeDraft,
+    val draft: RecipeDraft,
+    val sourceRecipe: Recipe? = null,
+    val editAccount: String? = null,
+)
 
 internal class PersonalCookingState(
     val interactions: com.foodsocial.app.features.recipe_detail.RecipeInteractions =
@@ -57,13 +64,28 @@ internal class PersonalCookingState(
         shopping = shopping.filterNot { it.id == item.id }
     }
 
-    fun saveRecipe(author: String, account: String? = null): Recipe? {
-        val recipe = draft.toRecipe("personal-${UUID.randomUUID()}", author)
+    fun saveRecipe(
+        author: String,
+        account: String? = null,
+        catalog: List<Ingredient> = sampleIngredients,
+    ): Recipe? {
+        val recipe = draft.toRecipe("personal-${UUID.randomUUID()}", author, catalog)
             ?.copy(authorId = account?.let { "local-$it" }) ?: return null
         recipeOwners = recipeOwners + (recipe.id to account)
         recipes = listOf(recipe) + recipes
         draft = RecipeDraft()
         return recipe
+    }
+
+    fun replaceRecipe(oldId: String, remote: Recipe, account: String? = null) {
+        val resolvedAccount = account ?: recipeOwners[oldId]
+        val exists = recipes.any { it.id == oldId || it.id == remote.id }
+        recipes = if (exists) {
+            recipes.map { if (it.id == oldId || it.id == remote.id) remote else it }
+        } else {
+            listOf(remote) + recipes
+        }
+        recipeOwners = (recipeOwners - oldId) + (remote.id to resolvedAccount)
     }
 
     fun recipesFor(account: String?): List<Recipe> = recipes.filter { recipeOwners[it.id] == account }
@@ -77,8 +99,13 @@ internal class PersonalCookingState(
 
     fun beginRecipeEdit(id: String, account: String?): Boolean {
         val recipe = ownedRecipe(id, account) ?: return false
+        return beginRecipeEdit(recipe, account)
+    }
+
+    fun beginRecipeEdit(recipe: Recipe, account: String?): Boolean {
+        if (account == null) return false
         val initial = RecipeDraft.fromRecipe(recipe)
-        recipeEdit = RecipeEdit(id, initial, initial)
+        recipeEdit = RecipeEdit(recipe.id, initial, initial, sourceRecipe = recipe, editAccount = account)
         return true
     }
 
@@ -90,13 +117,20 @@ internal class PersonalCookingState(
         recipeEdit = null
     }
 
-    fun previewRecipeEdit(account: String?): Recipe? {
+    fun previewRecipeEdit(
+        account: String?,
+        catalog: List<Ingredient> = sampleIngredients,
+    ): Recipe? {
+        if (account == null) return null
         val edit = recipeEdit ?: return null
-        val original = ownedRecipe(edit.recipeId, account) ?: return null
-        val updated = edit.draft.toRecipe(original.id, original.author) ?: return null
+        val original = ownedRecipe(edit.recipeId, account)
+            ?: edit.sourceRecipe?.takeIf { edit.editAccount == account }
+            ?: return null
+        val updated = edit.draft.toRecipe(original.id, original.author, catalog) ?: return null
         return updated.copy(
             authorId = original.authorId,
             isPublic = original.isPublic,
+            status = original.status,
             createdAt = original.createdAt,
             followedAuthor = original.followedAuthor,
             rating = original.rating,
@@ -105,9 +139,19 @@ internal class PersonalCookingState(
         )
     }
 
-    fun saveRecipeEdit(account: String?): Boolean {
-        val updated = previewRecipeEdit(account) ?: return false
-        recipes = recipes.map { if (it.id == updated.id) updated else it }
+    fun saveRecipeEdit(
+        account: String?,
+        catalog: List<Ingredient> = sampleIngredients,
+        remoteReplacement: Recipe? = null,
+    ): Boolean {
+        val updated = remoteReplacement ?: previewRecipeEdit(account, catalog) ?: return false
+        val editId = recipeEdit?.recipeId ?: updated.id
+        if (recipes.any { it.id == editId || it.id == updated.id }) {
+            recipes = recipes.map { if (it.id == editId || it.id == updated.id) updated else it }
+        } else if (account != null) {
+            recipes = listOf(updated) + recipes
+            recipeOwners = recipeOwners + (updated.id to account)
+        }
         cancelRecipeEdit()
         return true
     }

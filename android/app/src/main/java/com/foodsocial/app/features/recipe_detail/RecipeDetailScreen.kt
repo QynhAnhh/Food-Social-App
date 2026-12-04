@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.media.rememberRemoteRecipePhoto
 import java.util.Locale
 
 @Composable
@@ -230,7 +231,9 @@ private fun IngredientRow(name: String, amount: String, header: Boolean = false)
 
 @Composable
 internal fun RecipeStepPhoto(media: RecipeStepMedia) {
-    val photo by rememberLocalPhoto(media.localPhotoUri)
+    val localPhoto by rememberLocalPhoto(media.localPhotoUri)
+    val remotePhoto by rememberRemoteRecipePhoto(media.imageUrl.takeIf { localPhoto == null })
+    val photo = localPhoto ?: remotePhoto
     val modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)
     photo?.let {
         Image(it, "Ảnh bước nấu", modifier.clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Fit)

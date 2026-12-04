@@ -18,6 +18,7 @@ internal data class StepMediaDraft(
     val note: String = "",
     val localPhotoUri: String? = null,
     val id: String = UUID.randomUUID().toString(),
+    val imageUrl: String? = null,
 ) {
     val seconds: Int? get() = timer.trim().toIntOrNull()?.takeIf { it > 0 }
     val isValid: Boolean get() = timer.isBlank() || seconds != null
@@ -44,15 +45,23 @@ internal data class RecipeDraft(
         val uri = URI(thumbnailUrl.trim())
         uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null
     }.getOrDefault(false)
-    val validIngredients: Boolean get() {
-        val normalized = ingredients.mapNotNull(::normalizeDraftIngredient)
+    val validIngredients: Boolean get() = hasValidIngredients(sampleIngredients)
+
+    fun hasValidIngredients(catalog: List<com.foodsocial.app.domain.model.Ingredient>): Boolean {
+        val activeCatalog = catalog.ifEmpty { sampleIngredients }
+        val normalized = ingredients.mapNotNull { normalizeDraftIngredient(it, activeCatalog) }
         return ingredients.isNotEmpty() && normalized.size == ingredients.size &&
             normalized.distinctBy { it.catalogId }.size == ingredients.size
     }
+
     val validSteps: Boolean get() = steps.isNotEmpty() && steps.all(String::isNotBlank) &&
         stepMedia.values.all(StepMediaDraft::isValid)
-    val isValid: Boolean get() = title.isNotBlank() && validMinutes != null &&
-        validServings != null && validThumbnail && validIngredients && validSteps
+
+    val isValid: Boolean get() = isValidFor(sampleIngredients)
+
+    fun isValidFor(catalog: List<com.foodsocial.app.domain.model.Ingredient>): Boolean =
+        title.isNotBlank() && validMinutes != null &&
+            validServings != null && validThumbnail && hasValidIngredients(catalog) && validSteps
 
     fun addStep(): RecipeDraft = copy(steps = steps + "", stepMedia = stepMedia + (steps.size to StepMediaDraft()))
 
@@ -74,16 +83,26 @@ internal data class RecipeDraft(
             dietaryRegimes = recipe.dietaryRegimes,
             stepMedia = recipe.steps.indices.associateWith { index ->
                 val media = recipe.stepMedia[index]
-                StepMediaDraft(media?.image, media?.timerSeconds?.toString().orEmpty(),
-                    media?.note.orEmpty(), media?.localPhotoUri)
+                StepMediaDraft(
+                    image = media?.image,
+                    timer = media?.timerSeconds?.toString().orEmpty(),
+                    note = media?.note.orEmpty(),
+                    localPhotoUri = media?.localPhotoUri,
+                    imageUrl = media?.imageUrl,
+                )
             },
             catalogCategory = recipe.catalogCategory,
             localPhotoUri = recipe.localPhotoUri,
         )
     }
 
-    fun toRecipe(id: String, author: String): Recipe? {
-        if (!isValid) return null
+    fun toRecipe(
+        id: String,
+        author: String,
+        catalog: List<com.foodsocial.app.domain.model.Ingredient> = sampleIngredients,
+    ): Recipe? {
+        val activeCatalog = catalog.ifEmpty { sampleIngredients }
+        if (!isValidFor(activeCatalog)) return null
         return Recipe(
             id = id,
             title = title.trim(),
@@ -93,11 +112,19 @@ internal data class RecipeDraft(
             author = author,
             thumbnailUrl = thumbnailUrl.trim().ifBlank { null },
             localPhotoUri = localPhotoUri,
-            ingredients = ingredients.map { checkNotNull(normalizeDraftIngredient(it)) },
+            ingredients = ingredients.map { checkNotNull(normalizeDraftIngredient(it, activeCatalog)) },
             steps = steps.map(String::trim),
             description = description.trim(),
             dietaryRegimes = dietaryRegimes,
-            stepMedia = stepMedia.mapValues { (_, media) -> RecipeStepMedia(media.image, media.seconds, media.note.trim().ifBlank { null }, media.localPhotoUri) },
+            stepMedia = stepMedia.mapValues { (_, media) ->
+                RecipeStepMedia(
+                    image = media.image,
+                    timerSeconds = media.seconds,
+                    note = media.note.trim().ifBlank { null },
+                    localPhotoUri = media.localPhotoUri,
+                    imageUrl = media.imageUrl,
+                )
+            },
             createdAt = System.currentTimeMillis(),
             catalogCategory = catalogCategory,
         )
@@ -111,29 +138,47 @@ internal data class RecipeIngredientDraft(
     val unit: String = "",
     val note: String = "",
     val original: RecipeIngredient? = null,
+    val catalogId: Int? = original?.catalogId,
 ) {
     companion object {
         fun fromRecipe(line: RecipeIngredient): RecipeIngredientDraft {
             val item = line.toShoppingItem()
             return RecipeIngredientDraft(
-                line.name, item.quantity?.stripTrailingZeros()?.toPlainString().orEmpty(),
-                item.unit.ifBlank { catalogIngredient(line.name)?.unit.orEmpty() },
-                line.note.orEmpty(), line,
+                name = line.name,
+                quantity = item.quantity?.stripTrailingZeros()?.toPlainString().orEmpty(),
+                unit = item.unit.ifBlank { catalogIngredient(line.name)?.unit.orEmpty() },
+                note = line.note.orEmpty(),
+                original = line,
+                catalogId = line.catalogId,
             )
         }
     }
 }
 
-internal fun catalogIngredient(name: String) = sampleIngredients.firstOrNull {
-    it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
+internal fun catalogIngredient(
+    name: String,
+    catalog: List<com.foodsocial.app.domain.model.Ingredient> = sampleIngredients,
+): com.foodsocial.app.domain.model.Ingredient? {
+    val activeCatalog = catalog.ifEmpty { sampleIngredients }
+    return activeCatalog.firstOrNull {
+        it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
+    } ?: sampleIngredients.firstOrNull {
+        it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
+    }
 }
 
 internal fun recipeQuantity(value: String) = value.trim().takeIf {
     it.matches(Regex("[0-9]+([.,][0-9]+)?"))
 }?.let(::parseShoppingQuantity)
 
-internal fun normalizeDraftIngredient(line: RecipeIngredientDraft): RecipeIngredient? {
-    val catalog = catalogIngredient(line.name) ?: return null
+internal fun normalizeDraftIngredient(
+    line: RecipeIngredientDraft,
+    catalogList: List<com.foodsocial.app.domain.model.Ingredient> = sampleIngredients,
+): RecipeIngredient? {
+    val activeCatalog = catalogList.ifEmpty { sampleIngredients }
+    val catalog = line.catalogId?.let { cid -> activeCatalog.firstOrNull { it.catalogId == cid } }
+        ?: catalogIngredient(line.name, activeCatalog)
+        ?: return null
     val unit = line.unit.ifBlank { catalog.unit }
     val quantity = recipeQuantity(line.quantity) ?: return null
     val original = line.original

@@ -24,12 +24,15 @@ internal fun IngredientEditorSheet(
     ingredient: Ingredient?,
     onSave: (Ingredient) -> Unit,
     onDismiss: () -> Unit,
+    catalog: List<Ingredient> = sampleIngredients,
 ) {
+    val activeCatalog = remember(catalog) { catalog.ifEmpty { sampleIngredients } }
     var name by rememberSaveable { mutableStateOf(ingredient?.name.orEmpty()) }
     var quantity by rememberSaveable { mutableStateOf(ingredient?.quantity?.toPlainString() ?: "1") }
     var submitted by rememberSaveable { mutableStateOf(false) }
     val normalizedName = ingredientKey(name)
-    val catalogItem = sampleIngredients.firstOrNull { ingredientKey(it.name) == normalizedName }
+    val catalogItem = activeCatalog.firstOrNull { ingredientKey(it.name) == normalizedName }
+        ?: sampleIngredients.firstOrNull { ingredientKey(it.name) == normalizedName }
     val target = ingredient ?: catalogItem
     val unit = target?.unit.orEmpty()
     val parsedQuantity = parseShoppingQuantity(quantity)
@@ -61,7 +64,7 @@ internal fun IngredientEditorSheet(
             )
             if (ingredient == null && normalizedName.isNotEmpty() && catalogItem == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sampleIngredients.filter { ingredientKey(it.name).contains(normalizedName) }.take(5).forEach { option ->
+                    activeCatalog.filter { ingredientKey(it.name).contains(normalizedName) }.take(5).forEach { option ->
                         SuggestionChip(onClick = { name = option.name }, label = { Text(option.name) })
                     }
                 }

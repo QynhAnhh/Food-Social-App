@@ -30,6 +30,7 @@ internal data class RecipeStepMedia(
     val timerSeconds: Int? = null,
     val note: String? = null,
     val localPhotoUri: String? = null,
+    val imageUrl: String? = null,
 )
 
 internal enum class RecipeStatus {

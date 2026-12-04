@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.RecipeImage
 import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.media.rememberRemoteRecipePhoto
 import com.foodsocial.app.core.network.CookMateBackendClient
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.domain.model.RecipeStatus
@@ -35,11 +36,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun PublicCookAvatar(cook: PublicCook, modifier: Modifier = Modifier, large: Boolean = false) {
-    val photo by rememberLocalPhoto(cook.avatarUri)
+    val localPhoto by rememberLocalPhoto(cook.avatarUri.takeUnless { it?.startsWith("http") == true })
+    val remotePhoto by rememberRemoteRecipePhoto(cook.avatarUri.takeIf { it?.startsWith("http") == true })
+    val photo = localPhoto ?: remotePhoto
     Surface(modifier, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.primary) {
-        val bitmap = photo
-        if (bitmap != null) Image(bitmap, "Ảnh đại diện ${cook.name}", contentScale = ContentScale.Crop)
+        if (photo != null) Image(photo, "Ảnh đại diện ${cook.name}", contentScale = ContentScale.Crop)
         else Box(contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.PersonOutline, "Ảnh đại diện mặc định", Modifier.size(if (large) 40.dp else 24.dp))
         }
@@ -58,6 +60,7 @@ internal fun PublicCookScreen(
     onEdit: (() -> Unit)? = null,
     onManagement: (() -> Unit)? = null,
     onOpenCook: ((String) -> Unit)? = null,
+    onUsersLoaded: ((List<PublicCook>) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var followModalMode by remember { mutableStateOf<String?>(null) } // "followers" | "following"
@@ -72,7 +75,10 @@ internal fun PublicCookScreen(
         followList = emptyList()
         scope.launch {
             CookMateBackendClient.fetchFollowList(cook.id, followers = mode == "followers")
-                .onSuccess { followList = it }
+                .onSuccess { list ->
+                    followList = list
+                    onUsersLoaded?.invoke(list)
+                }
             followLoading = false
         }
     }

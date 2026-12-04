@@ -46,6 +46,17 @@ data class GoogleSyncResult(
     val requireNicknameSetup: Boolean,
 )
 
+data class UserProfileApiResult(
+    val id: String,
+    val email: String,
+    val fullName: String,
+    val nickname: String?,
+    val avatarUrl: String?,
+    val bio: String?,
+    val followersCount: Int,
+    val followingCount: Int,
+)
+
 data class FavoriteToggleApiResult(
     val recipeId: String,
     val isFavorited: Boolean,
@@ -127,6 +138,21 @@ object CookMateBackendClient {
                     }
                     executeRecipesBundleRequest(reqBuilder.build())
                 }
+            }
+        }
+
+    internal suspend fun fetchMyRecipes(
+        authorId: String,
+        idToken: String,
+    ): Result<List<Recipe>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url("$baseUrl/recipes?authorId=$authorId&status=ALL&limit=50&useDefaultFilter=false")
+                    .header("Authorization", "Bearer $idToken")
+                    .get()
+                    .build()
+                executeRecipesBundleRequest(request).recipes
             }
         }
 
@@ -257,6 +283,7 @@ object CookMateBackendClient {
                                         put("stepNumber", idx + 1)
                                         put("instruction", stepText)
                                         media?.timerSeconds?.let { put("timerSeconds", it) }
+                                        media?.imageUrl?.takeIf { it.isNotBlank() }?.let { put("imageUrl", it) }
                                     },
                                 )
                             }
@@ -872,6 +899,33 @@ object CookMateBackendClient {
             }
         }
 
+    suspend fun fetchMyProfileStats(idToken: String): Result<UserProfileApiResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url("$baseUrl/users/me")
+                    .header("Authorization", "Bearer $idToken")
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) error("Fetch profile failed (${response.code}): $bodyStr")
+                    val data = JSONObject(bodyStr).getJSONObject("data")
+                    val stats = data.optJSONObject("stats")
+                    UserProfileApiResult(
+                        id = data.optString("id"),
+                        email = data.optString("email"),
+                        fullName = data.optString("fullName"),
+                        nickname = data.optString("nickname").takeIf { it.isNotBlank() && it != "null" },
+                        avatarUrl = data.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
+                        bio = data.optString("bio").takeIf { it != "null" },
+                        followersCount = stats?.optInt("followersCount", 0) ?: 0,
+                        followingCount = stats?.optInt("followingCount", 0) ?: 0,
+                    )
+                }
+            }
+        }
+
     suspend fun updateUserProfile(
         fullName: String?,
         nickname: String?,
@@ -1157,7 +1211,41 @@ object CookMateBackendClient {
             }
         }
 
-    suspend fun upsertFridgeItem(ingredientId: Int, quantity: Double, idToken: String): Result<Unit> =
+    internal suspend fun fetchFridgeItems(idToken: String): Result<List<Ingredient>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url("$baseUrl/fridge/items")
+                    .header("Authorization", "Bearer $idToken")
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) error("Fetch fridge items failed (${response.code}): $bodyStr")
+                    val arr = JSONObject(bodyStr).optJSONArray("data") ?: JSONArray()
+                    val list = mutableListOf<Ingredient>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").ifBlank { continue }
+                        val ingId = obj.optInt("ingredientId", -1).takeIf { it > 0 } ?: continue
+                        val name = obj.optString("name").ifBlank { continue }
+                        val qty = obj.optDouble("quantity", 1.0)
+                        val unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram"
+                        list += Ingredient(
+                            id = id,
+                            name = name,
+                            category = IngredientCategory.Other,
+                            quantity = BigDecimal.valueOf(qty),
+                            unit = unit,
+                            catalogId = ingId,
+                        )
+                    }
+                    list
+                }
+            }
+        }
+
+    internal suspend fun upsertFridgeItem(ingredientId: Int, quantity: Double, idToken: String): Result<Ingredient> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val payload = JSONObject()
@@ -1170,16 +1258,53 @@ object CookMateBackendClient {
                     .post(payload.toRequestBody(jsonMediaType))
                     .build()
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Fridge upsert failed (${response.code})")
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) error("Fridge upsert failed (${response.code}): $bodyStr")
+                    val obj = JSONObject(bodyStr).getJSONObject("data")
+                    Ingredient(
+                        id = obj.optString("id"),
+                        name = obj.optString("name"),
+                        category = IngredientCategory.Other,
+                        quantity = BigDecimal.valueOf(obj.optDouble("quantity", quantity)),
+                        unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram",
+                        catalogId = obj.optInt("ingredientId", ingredientId),
+                    )
                 }
             }
         }
 
-    suspend fun deleteFridgeItem(ingredientId: Int, idToken: String): Result<Unit> =
+    internal suspend fun updateFridgeItem(fridgeItemId: String, quantity: Double, idToken: String): Result<Ingredient> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val payload = JSONObject()
+                    .put("quantity", quantity)
+                    .toString()
+                val request = Request.Builder()
+                    .url("$baseUrl/fridge/items/$fridgeItemId")
+                    .header("Authorization", "Bearer $idToken")
+                    .put(payload.toRequestBody(jsonMediaType))
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) error("Fridge update failed (${response.code}): $bodyStr")
+                    val obj = JSONObject(bodyStr).getJSONObject("data")
+                    Ingredient(
+                        id = obj.optString("id", fridgeItemId),
+                        name = obj.optString("name"),
+                        category = IngredientCategory.Other,
+                        quantity = BigDecimal.valueOf(obj.optDouble("quantity", quantity)),
+                        unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram",
+                        catalogId = obj.optInt("ingredientId", -1).takeIf { it > 0 },
+                    )
+                }
+            }
+        }
+
+    suspend fun deleteFridgeItem(fridgeItemId: String, idToken: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder()
-                    .url("$baseUrl/fridge/items/$ingredientId")
+                    .url("$baseUrl/fridge/items/$fridgeItemId")
                     .header("Authorization", "Bearer $idToken")
                     .delete()
                     .build()
@@ -1482,8 +1607,9 @@ object CookMateBackendClient {
                 val idx = steps.size
                 steps += instruction
                 val timer = if (stepObj.isNull("timerSeconds")) null else stepObj.optInt("timerSeconds", 0).takeIf { it > 0 }
-                if (timer != null) {
-                    stepMedia[idx] = RecipeStepMedia(timerSeconds = timer)
+                val stepImgUrl = stepObj.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" }
+                if (timer != null || stepImgUrl != null) {
+                    stepMedia[idx] = RecipeStepMedia(timerSeconds = timer, imageUrl = stepImgUrl)
                 }
             }
         }

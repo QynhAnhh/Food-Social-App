@@ -2,6 +2,7 @@ package com.foodsocial.app.features.profile
 
 import androidx.compose.foundation.Image
 import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.media.rememberRemoteRecipePhoto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -67,7 +68,9 @@ internal fun NicknameField(value: String, onChange: (String) -> Unit, error: Str
 
 @Composable
 internal fun ProfileAvatar(avatar: SampleAvatar, avatarUri: String? = null, size: androidx.compose.ui.unit.Dp = 72.dp, neutral: Boolean = false) {
-    val photo by rememberLocalPhoto(avatarUri)
+    val localPhoto by rememberLocalPhoto(avatarUri.takeUnless { it?.startsWith("http") == true })
+    val remotePhoto by rememberRemoteRecipePhoto(avatarUri.takeIf { it?.startsWith("http") == true })
+    val photo = localPhoto ?: remotePhoto
     Surface(
         modifier = Modifier.size(size).semantics {
             contentDescription = when {

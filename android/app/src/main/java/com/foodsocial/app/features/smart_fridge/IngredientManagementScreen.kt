@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.RecipeEmpty
 import com.foodsocial.app.core.designsystem.RecipeHeader
+import com.foodsocial.app.data.local.sampleIngredients
 import com.foodsocial.app.domain.model.Ingredient
 
 @Composable
@@ -21,6 +22,7 @@ internal fun IngredientManagementScreen(
     onBack: () -> Unit,
     onSave: (Ingredient) -> Unit,
     onRemove: (Ingredient) -> Unit,
+    catalog: List<Ingredient> = sampleIngredients,
 ) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -74,6 +76,7 @@ internal fun IngredientManagementScreen(
                     onSave(it)
                 },
                 onDismiss = { editingId = null },
+                catalog = catalog,
             )
         }
     }
