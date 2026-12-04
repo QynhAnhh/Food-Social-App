@@ -119,6 +119,133 @@ const ingredients = [
   { name: 'Tương ớt', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
   { name: 'Giấm gạo', category: 'Seasoning', standardUnit: 'ml', imageUrl: null, isAllergenCommon: false },
   { name: 'Mật ong nguyên chất', category: 'Seasoning', standardUnit: 'ml', imageUrl: null, isAllergenCommon: false },
+
+  // === 100 nguyên liệu bổ sung ===
+  // Thịt (10)
+  { name: 'Thịt nạc vai heo', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Sườn non heo', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Thịt cốt lết heo', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Thịt nạm bò', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Thịt bắp bò', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Cánh gà', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Thịt vịt', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Giò lụa (Chả lụa)', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Lạp xưởng', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Xúc xích', category: 'Meat', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Cá (8)
+  { name: 'Cá basa phi lê', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá thu', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá nục', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá lóc (Cá quả)', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá rô phi', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá chép', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá ngừ', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Cá cơm khô', category: 'Fish', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+
+  // Hải sản (7)
+  { name: 'Tôm thẻ', category: 'Seafood', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Bạch tuộc', category: 'Seafood', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Sò điệp', category: 'Seafood', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Hàu tươi', category: 'Seafood', standardUnit: 'con', imageUrl: null, isAllergenCommon: true },
+  { name: 'Ốc hương', category: 'Seafood', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Ghẹ biển', category: 'Seafood', standardUnit: 'con', imageUrl: null, isAllergenCommon: true },
+  { name: 'Chả cá', category: 'Seafood', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+
+  // Trứng (3)
+  { name: 'Trứng cút', category: 'Eggs', standardUnit: 'quả', imageUrl: null, isAllergenCommon: true },
+  { name: 'Trứng muối', category: 'Eggs', standardUnit: 'quả', imageUrl: null, isAllergenCommon: true },
+  { name: 'Trứng bắc thảo', category: 'Eggs', standardUnit: 'quả', imageUrl: null, isAllergenCommon: true },
+
+  // Rau (15)
+  { name: 'Cải thìa (Cải chíp)', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Cải ngọt', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Cải thảo', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Cải bó xôi (Rau chân vịt)', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau mồng tơi', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau ngót', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau dền', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau cần tây', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau cần ta', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Hẹ tươi', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Tía tô', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Rau răm', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Thì là', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Ngò gai (Mùi tàu)', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bông cải trắng (Súp lơ trắng)', category: 'Greens', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Củ (10)
+  { name: 'Hành tím', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Khoai lang', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Khoai môn', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Củ cải trắng', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Củ dền', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Củ sen', category: 'Roots', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Củ đậu (Củ sắn)', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Nghệ tươi', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Riềng tươi', category: 'Roots', standardUnit: 'củ', imageUrl: null, isAllergenCommon: false },
+  { name: 'Măng tươi', category: 'Roots', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Quả (13)
+  { name: 'Bí đỏ', category: 'Fruits', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bí đao', category: 'Fruits', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Mướp hương', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Khổ qua (Mướp đắng)', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Su su', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Cà tím', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Đậu bắp', category: 'Fruits', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bầu sao', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Ớt hiểm', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bơ sáp', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Xoài chín', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Chuối chín', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+  { name: 'Dứa (Thơm)', category: 'Fruits', standardUnit: 'trái', imageUrl: null, isAllergenCommon: false },
+
+  // Nấm (5)
+  { name: 'Nấm rơm', category: 'Mushrooms', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Nấm bào ngư', category: 'Mushrooms', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Nấm mỡ', category: 'Mushrooms', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Nấm mèo (Mộc nhĩ)', category: 'Mushrooms', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Nấm tuyết', category: 'Mushrooms', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Sữa (6)
+  { name: 'Sữa đặc có đường', category: 'Dairy', standardUnit: 'ml', imageUrl: null, isAllergenCommon: true },
+  { name: 'Sữa chua không đường', category: 'Dairy', standardUnit: 'hộp', imageUrl: null, isAllergenCommon: true },
+  { name: 'Kem tươi (Whipping cream)', category: 'Dairy', standardUnit: 'ml', imageUrl: null, isAllergenCommon: true },
+  { name: 'Phô mai Cheddar', category: 'Dairy', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Phô mai Parmesan', category: 'Dairy', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Phô mai kem (Cream cheese)', category: 'Dairy', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+
+  // Đậu (6)
+  { name: 'Đậu hũ trắng', category: 'Beans', standardUnit: 'miếng', imageUrl: null, isAllergenCommon: true },
+  { name: 'Đậu hũ chiên', category: 'Beans', standardUnit: 'miếng', imageUrl: null, isAllergenCommon: true },
+  { name: 'Đậu xanh không vỏ', category: 'Beans', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Đậu đen', category: 'Beans', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Đậu đỏ', category: 'Beans', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Đậu que (Đậu cô ve)', category: 'Beans', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Ngũ cốc (8)
+  { name: 'Gạo tẻ', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Gạo nếp', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Yến mạch', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bún tươi', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bánh phở tươi', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Miến dong', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Mì Ý (Spaghetti)', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: true },
+  { name: 'Bột năng', category: 'Grains', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Gia vị (7)
+  { name: 'Dầu mè', category: 'Seasoning', standardUnit: 'ml', imageUrl: null, isAllergenCommon: true },
+  { name: 'Dầu ô liu', category: 'Seasoning', standardUnit: 'ml', imageUrl: null, isAllergenCommon: false },
+  { name: 'Tương cà', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Sa tế', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bột ngũ vị hương', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bột nghệ', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+  { name: 'Đường nâu', category: 'Seasoning', standardUnit: 'gram', imageUrl: null, isAllergenCommon: false },
+
+  // Khác (2)
+  { name: 'Nước cốt dừa', category: 'Other', standardUnit: 'ml', imageUrl: null, isAllergenCommon: false },
+  { name: 'Bánh tráng cuốn', category: 'Other', standardUnit: 'xấp', imageUrl: null, isAllergenCommon: false },
 ];
 
 // ==========================================
