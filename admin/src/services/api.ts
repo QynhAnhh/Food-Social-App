@@ -161,10 +161,16 @@ export async function fetchCategories(): Promise<Category[]> {
 /**
  * Lấy danh sách công thức
  */
-export async function fetchRecipes(sort?: string): Promise<RecipeItem[]> {
+export async function fetchRecipes(sort?: string, token?: string): Promise<RecipeItem[]> {
   try {
-    const url = sort ? `${API_BASE}/recipes?limit=100&sortBy=${sort}` : `${API_BASE}/recipes?limit=100`;
-    const res = await fetch(url);
+    const url = sort
+      ? `${API_BASE}/recipes?limit=100&status=ALL&sortBy=${sort}`
+      : `${API_BASE}/recipes?limit=100&status=ALL`;
+    const res = await fetch(url, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     if (!res.ok) throw new Error('Không thể tải công thức');
     const json = await res.json();
     return json.data?.items || [];
@@ -707,11 +713,14 @@ export async function fetchDietaryRegimes(): Promise<DietaryRegime[]> {
 /**
  * Thêm / Sửa / Xóa Danh mục
  */
-export async function createCategoryApi(data: { name: string; slug?: string; iconUrl?: string }): Promise<Category | null> {
+export async function createCategoryApi(data: { name: string; slug?: string; iconUrl?: string }, token?: string): Promise<Category | null> {
   try {
     const res = await fetch(`${API_BASE}/categories`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -722,11 +731,14 @@ export async function createCategoryApi(data: { name: string; slug?: string; ico
   }
 }
 
-export async function updateCategoryApi(id: number, data: { name?: string; slug?: string; iconUrl?: string }): Promise<Category | null> {
+export async function updateCategoryApi(id: number, data: { name?: string; slug?: string; iconUrl?: string }, token?: string): Promise<Category | null> {
   try {
     const res = await fetch(`${API_BASE}/categories/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -737,9 +749,14 @@ export async function updateCategoryApi(id: number, data: { name?: string; slug?
   }
 }
 
-export async function deleteCategoryApi(id: number): Promise<boolean> {
+export async function deleteCategoryApi(id: number, token?: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/categories/${id}`, { method: 'DELETE' });
+    const res = await fetch(`${API_BASE}/categories/${id}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     return res.ok;
   } catch {
     return false;
@@ -749,11 +766,14 @@ export async function deleteCategoryApi(id: number): Promise<boolean> {
 /**
  * Thêm / Sửa / Xóa Chế độ ăn
  */
-export async function createDietaryRegimeApi(data: { name: string; slug?: string; description?: string }): Promise<DietaryRegime | null> {
+export async function createDietaryRegimeApi(data: { name: string; slug?: string; description?: string }, token?: string): Promise<DietaryRegime | null> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -764,11 +784,14 @@ export async function createDietaryRegimeApi(data: { name: string; slug?: string
   }
 }
 
-export async function updateDietaryRegimeApi(id: number, data: { name?: string; slug?: string; description?: string }): Promise<DietaryRegime | null> {
+export async function updateDietaryRegimeApi(id: number, data: { name?: string; slug?: string; description?: string }, token?: string): Promise<DietaryRegime | null> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -779,9 +802,14 @@ export async function updateDietaryRegimeApi(id: number, data: { name?: string; 
   }
 }
 
-export async function deleteDietaryRegimeApi(id: number): Promise<boolean> {
+export async function deleteDietaryRegimeApi(id: number, token?: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, { method: 'DELETE' });
+    const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     return res.ok;
   } catch {
     return false;
@@ -809,11 +837,14 @@ export async function createIngredientApi(data: { name: string; category?: strin
   }
 }
 
-export async function updateIngredientApi(id: number, data: { name?: string; category?: string; standardUnit?: string; isAllergenCommon?: boolean; isVerified?: boolean }): Promise<Ingredient | null> {
+export async function updateIngredientApi(id: number, data: { name?: string; category?: string; standardUnit?: string; isAllergenCommon?: boolean; isVerified?: boolean }, token?: string): Promise<Ingredient | null> {
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -824,9 +855,14 @@ export async function updateIngredientApi(id: number, data: { name?: string; cat
   }
 }
 
-export async function deleteIngredientApi(id: number): Promise<boolean> {
+export async function deleteIngredientApi(id: number, token?: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/ingredients/${id}`, { method: 'DELETE' });
+    const res = await fetch(`${API_BASE}/ingredients/${id}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     return res.ok;
   } catch {
     return false;
@@ -896,13 +932,16 @@ export interface CreateRecipeInput {
 /**
  * Tải ảnh lên máy chủ / Cloudinary
  */
-export async function uploadImageApi(file: File): Promise<string | null> {
+export async function uploadImageApi(file: File, token?: string): Promise<string | null> {
   try {
     const formData = new FormData();
     formData.append('file', file);
 
     const res = await fetch(`${API_BASE}/upload/image`, {
       method: 'POST',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: formData,
     });
     if (!res.ok) return null;
