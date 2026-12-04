@@ -15,11 +15,10 @@ val localProps = Properties().apply {
     }
 }
 
-// Đọc URL Backend chính thức từ Gradle property (-PCOOKMATE_API_BASE_URL=...) hoặc local.properties
-// Chỉ fallback về emulator localhost trong môi trường dev cục bộ — không tự suy đoán domain production.
+// URL Backend chính thức trên Render (có thể override qua -PCOOKMATE_API_BASE_URL=... hoặc android/local.properties khi dev local)
 val apiBaseUrl = (project.findProperty("COOKMATE_API_BASE_URL") as String?)
     ?: localProps.getProperty("COOKMATE_API_BASE_URL")
-    ?: "http://10.0.2.2:5000/api/v1"
+    ?: "https://food-social-backend.onrender.com/api/v1"
 
 android {
     namespace = "com.foodsocial.app"

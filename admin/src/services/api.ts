@@ -1,4 +1,8 @@
-const API_BASE = '/api/v1';
+const VITE_ENV = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
+const API_BASE = String(
+  VITE_ENV.VITE_API_BASE_URL ||
+    (VITE_ENV.PROD ? 'https://food-social-backend.onrender.com/api/v1' : '/api/v1'),
+).replace(/\/$/, '');
 const ADMIN_AUTH_STORAGE_KEY = 'food_social_admin_auth';
 
 function getStoredAdminToken(): string | undefined {
