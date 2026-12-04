@@ -136,8 +136,8 @@ internal class RemoteAiChatRepository(
 
     private companion object {
         val client = OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
             .followRedirects(false)
             .build()
