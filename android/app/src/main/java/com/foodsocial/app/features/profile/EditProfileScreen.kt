@@ -104,7 +104,7 @@ internal fun EditProfileScreen(
         )
         ProfileNameField(name, { name = it }, error.takeIf { submitted }, onDone = save, label = "Họ và tên")
         if (!guest) {
-            NicknameField(nickname, { nickname = it }, nicknameError.takeIf { submitted }, "3–20 ký tự khi thay đổi. Kiểm tra khả dụng chỉ dùng dữ liệu mẫu.")
+            NicknameField(nickname, { nickname = it }, nicknameError.takeIf { submitted }, "3–30 ký tự gồm chữ thường, số, dấu chấm hoặc gạch dưới. Kiểm tra khả dụng chỉ dùng dữ liệu mẫu.")
             OutlinedTextField(
                 value = bio,
                 onValueChange = { bio = it },

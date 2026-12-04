@@ -51,6 +51,11 @@ internal fun expiryDay(value: String?): String = value.orEmpty().substringBefore
 internal fun ingredientKey(name: String): String =
     searchableText(name.trim()).replace(Regex("\\s+"), " ")
 
+internal fun canonicalUnit(unit: String): String = when (val key = ingredientKey(unit)) {
+    "g", "gram" -> "gram"
+    else -> key
+}
+
 internal data class RecipeMatch(
     val recipe: Recipe,
     val available: List<String>,
@@ -83,7 +88,7 @@ internal fun recommendRecipes(
             when {
                 owned == null -> missing += name
                 line.fridgeNames.size > 1 -> partial += "$name (chưa có định lượng riêng)"
-                amount.quantity == null || ingredientKey(amount.unit) != ingredientKey(owned.unit) ->
+                amount.quantity == null || canonicalUnit(amount.unit) != canonicalUnit(owned.unit) ->
                     partial += "$name (chưa đối chiếu được đơn vị)"
                 owned.quantity >= amount.quantity -> available += name
                 else -> partial += "$name (thiếu ${(amount.quantity - owned.quantity).stripTrailingZeros().toPlainString()} ${owned.unit})"

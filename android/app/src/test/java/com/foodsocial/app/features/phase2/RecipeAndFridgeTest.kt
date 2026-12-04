@@ -55,6 +55,11 @@ class RecipeAndFridgeTest {
         val uncertain = planRecipeShopping(dish, listOf(stock.copy(unit = "g")))
         assertTrue(uncertain.items.isEmpty())
         assertEquals(1, uncertain.uncheckedCount)
+        val beefDish = recipe.copy(ingredients = listOf(RecipeIngredient("Thịt bò", "500 gram", catalogId = 1)))
+        val beefStock = tomato.copy(id = "beef", name = "Thịt bò", catalogId = 1, quantity = BigDecimal(200), unit = "g")
+        val beefPlan = planRecipeShopping(beefDish, listOf(beefStock))
+        assertEquals(0, beefPlan.uncheckedCount)
+        assertEquals(0, BigDecimal(300).compareTo(beefPlan.items.single().quantity))
     }
 
     @Test

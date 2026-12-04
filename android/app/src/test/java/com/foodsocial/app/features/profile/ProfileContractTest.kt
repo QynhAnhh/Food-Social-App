@@ -16,10 +16,13 @@ class ProfileContractTest {
     }
 
     @Test
-    fun nicknameEditUsesSeparateLimitAndAvailabilityIsCaseInsensitive() {
-        assertNull(nicknameEditError("Abc_123"))
-        assertNull(nicknameEditError("a".repeat(20)))
-        assertNotNull(nicknameEditError("a".repeat(21)))
+    fun nicknameEditUsesConsistentContractAndAvailabilityIsCaseInsensitive() {
+        assertNull(nicknameEditError("abc_123"))
+        assertNull(nicknameEditError("a".repeat(30)))
+        assertNotNull(nicknameEditError("a".repeat(31)))
+        assertNotNull(nicknameEditError("Abc_123"))
+        assertNotNull(nicknameEditError(".abc"))
+        assertNotNull(nicknameEditError("abc."))
         assertFalse(sampleNicknameAvailable("CHEF_NHAT"))
         assertTrue(sampleNicknameAvailable("BEP_NHA", current = "bep_nha"))
         assertTrue(sampleNicknameAvailable("chef_moi"))

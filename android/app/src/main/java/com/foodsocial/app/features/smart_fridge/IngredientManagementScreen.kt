@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.RecipeEmpty
 import com.foodsocial.app.core.designsystem.RecipeHeader
 import com.foodsocial.app.domain.model.Ingredient
-import com.foodsocial.app.domain.model.expiryDay
 
 @Composable
 internal fun IngredientManagementScreen(
@@ -47,8 +46,7 @@ internal fun IngredientManagementScreen(
                     }
                     Text(ingredient.category.label, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        "${ingredient.quantity.stripTrailingZeros().toPlainString()} ${ingredient.unit}" +
-                            (ingredient.expiryDate?.let { " · Hạn ${expiryDay(it)}" } ?: ""),
+                        "${ingredient.quantity.stripTrailingZeros().toPlainString()} ${ingredient.unit}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Row {

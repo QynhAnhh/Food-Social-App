@@ -65,7 +65,7 @@ internal fun planRecipeShopping(recipe: Recipe, inventory: List<Ingredient>): Re
         }
         val stock = stockForIngredient(inventory, line.catalogId, line.name, byName)
         if (stock == null) return@mapNotNull item
-        if (ingredientKey(item.unit) != ingredientKey(stock.unit)) {
+        if (canonicalUnit(item.unit) != canonicalUnit(stock.unit)) {
             unchecked++
             return@mapNotNull null
         }

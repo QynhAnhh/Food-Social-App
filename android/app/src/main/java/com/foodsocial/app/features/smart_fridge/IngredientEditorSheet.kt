@@ -15,8 +15,6 @@ import com.foodsocial.app.core.designsystem.IngredientUnitPicker
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.parseShoppingQuantity
-import com.foodsocial.app.domain.model.expiryDay
-import com.foodsocial.app.domain.model.expiryToUtc
 import com.foodsocial.app.data.local.sampleIngredients
 import java.util.UUID
 
@@ -29,15 +27,12 @@ internal fun IngredientEditorSheet(
 ) {
     var name by rememberSaveable { mutableStateOf(ingredient?.name.orEmpty()) }
     var quantity by rememberSaveable { mutableStateOf(ingredient?.quantity?.toPlainString() ?: "1") }
-    var expiry by rememberSaveable { mutableStateOf(expiryDay(ingredient?.expiryDate)) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     val normalizedName = ingredientKey(name)
     val catalogItem = sampleIngredients.firstOrNull { ingredientKey(it.name) == normalizedName }
     val target = ingredient ?: catalogItem
     val unit = target?.unit.orEmpty()
     val parsedQuantity = parseShoppingQuantity(quantity)
-    val expiryValue = expiryToUtc(expiry)
-    val expiryValid = expiry.isBlank() || expiryValue != null
     val error = if (target == null) "Chọn nguyên liệu từ danh mục." else null
 
     ModalBottomSheet(
@@ -84,25 +79,15 @@ internal fun IngredientEditorSheet(
                 supportingText = { if (submitted && parsedQuantity == null) Text("Nhập số lượng lớn hơn 0.") },
             )
             if (target != null) IngredientUnitPicker(unit, {}, options = listOf(unit))
-            OutlinedTextField(
-                value = expiry,
-                onValueChange = { expiry = it },
-                label = { Text("Hạn sử dụng") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                singleLine = true,
-                isError = submitted && !expiryValid,
-                supportingText = { Text(if (submitted && !expiryValid) "Ngày không hợp lệ. Dùng YYYY-MM-DD." else "YYYY-MM-DD · Có thể để trống") },
-            )
             CookMateButton(
                 label = "Lưu nguyên liệu",
                 onClick = {
                     submitted = true
-                    if (target != null && parsedQuantity != null && expiryValid) {
+                    if (target != null && parsedQuantity != null) {
                         onSave(target.copy(
                             id = ingredient?.id ?: UUID.randomUUID().toString(),
                             quantity = parsedQuantity,
-                            expiryDate = expiryValue,
+                            expiryDate = null,
                         ))
                     }
                 },

@@ -22,7 +22,7 @@ internal fun ProfileSetupScreen(onComplete: (String, String) -> Unit, onBack: ()
     val nicknameError = nicknameSetupError(nickname)
     val nameError = profileNameError(name)
     LaunchedEffect(nickname) {
-        if (nicknameError == null && nickname.length <= 20) {
+        if (nicknameError == null) {
             availability = NicknameAvailability.Checking
             delay(300)
             availability = if (sampleNicknameAvailable(nickname)) NicknameAvailability.Available else NicknameAvailability.Taken
@@ -54,9 +54,7 @@ internal fun ProfileSetupScreen(onComplete: (String, String) -> Unit, onBack: ()
                 hint = when (availability) {
                     NicknameAvailability.Checking -> "Đang kiểm tra dữ liệu mẫu…"
                     NicknameAvailability.Available -> "Có thể sử dụng trong phiên mẫu."
-                    else -> if (nicknameError == null && nickname.length > 20) {
-                        "Nickname 21–30 ký tự được kiểm tra khi lưu."
-                    } else "3–30 ký tự, chỉ dùng chữ thường, số, dấu chấm hoặc gạch dưới."
+                    else -> "3–30 ký tự, chỉ dùng chữ thường, số, dấu chấm hoặc gạch dưới."
                 },
             )
             ProfileNameField(name, { name = it }, nameError.takeIf { submitted }, onDone = ::submit)
