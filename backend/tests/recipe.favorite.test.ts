@@ -24,15 +24,17 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
 
       expect(prismaMock.recipe.findUnique).toHaveBeenCalledWith({
         where: { id: 'non-existent-id' },
-        select: { id: true, title: true },
+        select: { id: true, title: true, status: true, authorId: true },
       });
     });
 
     it('2. Thả tim thành công khi chưa từng thả tim -> Tạo bản ghi favorite_recipes và trả về isFavorited = true', async () => {
-      // Công thức tồn tại
+      // Công thức tồn tại và công khai
       prismaMock.recipe.findUnique.mockResolvedValueOnce({
         id: recipeId,
         title: 'Bò Xào Húng Quế',
+        status: 'PUBLISHED',
+        authorId: 'author-other',
       });
       // Chưa từng thả tim
       prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce(null);
@@ -60,6 +62,8 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
       prismaMock.recipe.findUnique.mockResolvedValueOnce({
         id: recipeId,
         title: 'Bò Xào Húng Quế',
+        status: 'PUBLISHED',
+        authorId: 'author-other',
       });
       // Đã từng thả tim
       prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce({
@@ -86,27 +90,59 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
       expect(result.favoritesCount).toBe(0);
       expect(result.message).toContain('Đã hủy lưu công thức khỏi danh sách yêu thích');
     });
+
+    it('3b. SEC03: Từ chối thả tim mới vào công thức DRAFT hoặc HIDDEN của người khác (404)', async () => {
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: 'draft-rec-1',
+        title: 'Bản nháp bí mật',
+        status: 'DRAFT',
+        authorId: 'author-a',
+      });
+      prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        toggleFavoriteRecipe(userId, 'draft-rec-1', prismaMock as any),
+      ).rejects.toThrow(AppError);
+      expect(prismaMock.favoriteRecipe.create).not.toHaveBeenCalled();
+
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: 'hidden-rec-1',
+        title: 'Bài bị ẩn',
+        status: 'HIDDEN',
+        authorId: 'author-a',
+      });
+      prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        toggleFavoriteRecipe(userId, 'hidden-rec-1', prismaMock as any),
+      ).rejects.toThrow(AppError);
+      expect(prismaMock.favoriteRecipe.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('checkFavoriteStatus', () => {
-    it('4. Trả về isFavorited = true khi người dùng đã thả tim', async () => {
-      prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce({
+    it('4. Trả về isFavorited = true khi người dùng đã thả tim công thức được phép xem', async () => {
+      prismaMock.favoriteRecipe.findFirst.mockResolvedValueOnce({
         userId,
         recipeId,
       });
 
       const result = await checkFavoriteStatus(userId, recipeId, prismaMock as any);
 
-      expect(prismaMock.favoriteRecipe.findUnique).toHaveBeenCalledWith({
+      expect(prismaMock.favoriteRecipe.findFirst).toHaveBeenCalledWith({
         where: {
-          userId_recipeId: { userId, recipeId },
+          userId,
+          recipeId,
+          recipe: {
+            OR: [{ status: 'PUBLISHED' }, { authorId: userId }],
+          },
         },
       });
       expect(result.isFavorited).toBe(true);
     });
 
-    it('5. Trả về isFavorited = false khi người dùng chưa thả tim', async () => {
-      prismaMock.favoriteRecipe.findUnique.mockResolvedValueOnce(null);
+    it('5. Trả về isFavorited = false khi chưa thả tim hoặc công thức không còn công khai với người dùng', async () => {
+      prismaMock.favoriteRecipe.findFirst.mockResolvedValueOnce(null);
 
       const result = await checkFavoriteStatus(userId, recipeId, prismaMock as any);
 
@@ -115,7 +151,7 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
   });
 
   describe('getUserFavoriteRecipes', () => {
-    it('6. Lấy danh sách công thức yêu thích thành công có phân trang', async () => {
+    it('6. SEC03: Chỉ truy vấn công thức PUBLISHED hoặc công thức do chính người dùng sở hữu', async () => {
       const mockFavorites = [
         {
           userId,
@@ -132,7 +168,7 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
             author: { id: 'author-1', nickname: 'chef_nhat', fullName: 'Nhất', avatarUrl: null },
             category: { id: 1, name: 'Bữa chính', slug: 'bua-chinh' },
             dietaryTags: [],
-            _count: { reviews: 2, cooksnaps: 1, favoritedBy: 10 },
+            _count: { ratings: 2, comments: 1, favoritedBy: 10 },
           },
         },
       ];
@@ -142,6 +178,21 @@ describe('Task 4: Query Thả tim / Lưu công thức yêu thích (Recipe Favori
 
       const result = await getUserFavoriteRecipes(userId, { page: 1, limit: 10 }, prismaMock as any);
 
+      const expectedWhere = {
+        userId,
+        recipe: {
+          OR: [{ status: 'PUBLISHED' }, { authorId: userId }],
+        },
+      };
+
+      expect(prismaMock.favoriteRecipe.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(prismaMock.favoriteRecipe.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expectedWhere,
+        }),
+      );
       expect(result.total).toBe(1);
       expect(result.data.length).toBe(1);
       expect(result.data[0].id).toBe('rec-1');
