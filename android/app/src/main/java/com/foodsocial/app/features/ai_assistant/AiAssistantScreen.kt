@@ -1,5 +1,7 @@
 package com.foodsocial.app.features.ai_assistant
 
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.foodsocial.app.BuildConfig
 import com.foodsocial.app.core.media.LocalPhotoType
 import com.foodsocial.app.core.media.rememberLocalPhoto
 import com.foodsocial.app.core.media.storeLocalPhoto
@@ -40,6 +43,24 @@ internal fun AiAssistantScreen(model: AiAssistantViewModel, onBack: () -> Unit, 
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK"
+    val needsLocalNetworkPermission = BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37 &&
+        BuildConfig.AI_BASE_URL.startsWith("http://10.0.2.2:")
+    var localNetworkGranted by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        localNetworkGranted = granted
+    }
+    fun withAiNetwork(action: () -> Unit) {
+        if (needsLocalNetworkPermission &&
+            context.checkSelfPermission(localNetworkPermission) != PackageManager.PERMISSION_GRANTED
+        ) {
+            localNetworkGranted = null
+            permissionLauncher.launch(localNetworkPermission)
+        } else {
+            localNetworkGranted = true
+            action()
+        }
+    }
     var photoUri by rememberSaveable(state.activeId) { mutableStateOf<String?>(null) }
     var photoError by rememberSaveable(state.activeId) { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -59,7 +80,7 @@ internal fun AiAssistantScreen(model: AiAssistantViewModel, onBack: () -> Unit, 
     }
     val photo by rememberLocalPhoto(photoUri)
     val itemCount = messages.size + (if (status == null) 0 else 1)
-    LaunchedEffect(state.activeId, itemCount) {
+    LaunchedEffect(state.activeId, itemCount, messages.size) {
         if (itemCount > 0) listState.scrollToItem(itemCount - 1)
     }
 
@@ -84,16 +105,21 @@ internal fun AiAssistantScreen(model: AiAssistantViewModel, onBack: () -> Unit, 
                 model.newChat()
             }) { Icon(Icons.Rounded.Edit, "Cuộc trò chuyện mới") }
         }
-        Text("Phản hồi mẫu · Lịch sử trên thiết bị", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        Text("Lịch sử trên thiết bị", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(), state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (messages.isEmpty()) item("welcome") { AiWelcome { if (!picking) model.send(it) } }
+            if (messages.isEmpty()) item("welcome") {
+                AiWelcome { prompt -> if (!picking) withAiNetwork { model.send(prompt) } }
+            }
             items(messages) { AiMessageBubble(it) }
-            if (status != null) item("status") { AiProcessing(status, model::retry) }
+            if (status != null) item("status") {
+                val error = if (state.canRetry) state.error else "Câu hỏi trước vượt giới hạn 700 ký tự."
+                AiProcessing(status, error, state.canRetry) { withAiNetwork(model::retry) }
+            }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -109,11 +135,27 @@ internal fun AiAssistantScreen(model: AiAssistantViewModel, onBack: () -> Unit, 
                 }
             }
             photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (needsLocalNetworkPermission && localNetworkGranted != true &&
+                context.checkSelfPermission(localNetworkPermission) != PackageManager.PERMISSION_GRANTED
+            ) {
+                Text(
+                    if (localNetworkGranted == false) "Hãy cho phép Thiết bị ở gần trong Cài đặt để kết nối CookMate AI."
+                    else "Cho phép truy cập mạng cục bộ, rồi bấm gửi lại để kết nối CookMate AI.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            val trimmedDraft = state.draft.trim()
+            val overLimit = trimmedDraft.codePointCount(0, trimmedDraft.length) > AiMessageLimit
+            if (overLimit) {
+                Text("Câu hỏi dài tối đa 700 ký tự.", color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(
                     state.draft, model::type, Modifier.weight(1f),
                     placeholder = { Text("Hỏi CookMate AI...") },
                     maxLines = 4,
+                    isError = overLimit,
                     shape = MaterialTheme.shapes.small,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -127,7 +169,13 @@ internal fun AiAssistantScreen(model: AiAssistantViewModel, onBack: () -> Unit, 
                 )
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton(
-                    onClick = { model.send(); photoUri = null; photoError = null },
+                    onClick = {
+                        withAiNetwork {
+                            model.send()
+                            photoUri = null
+                            photoError = null
+                        }
+                    },
                     enabled = state.canSend && !picking,
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,

@@ -10,6 +10,9 @@ class AiAssistantTest {
         assertNull(validAiPrompt(" \n "))
         assertNull(validAiPrompt("x".repeat(AiMessageLimit + 1)))
         assertEquals("Món gì?", validAiPrompt("  Món gì?  "))
+        val unicodePrompt = "🍅".repeat(AiMessageLimit)
+        assertEquals(unicodePrompt, validAiPrompt(unicodePrompt))
+        assertNull(validAiPrompt(unicodePrompt + "🍳"))
     }
 
     @Test
