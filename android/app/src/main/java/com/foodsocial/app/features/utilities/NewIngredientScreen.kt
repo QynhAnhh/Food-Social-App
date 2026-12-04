@@ -1,4 +1,4 @@
-﻿package com.foodsocial.app.features.utilities
+package com.foodsocial.app.features.utilities
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +30,7 @@ internal fun ingredientProposalNameError(name: String, names: Set<String>): Stri
     val normalized = ingredientProposalName(name)
     return when {
         normalized.isBlank() -> "Vui lòng nhập tên nguyên liệu."
-        ingredientKey(normalized) in names -> "Tên nguyên liệu đã có trong danh mục hoặc đề xuất trên thiết bị."
+        ingredientKey(normalized) in names -> "Tên nguyên liệu này đã tồn tại trong danh mục."
         else -> null
     }
 }
@@ -53,7 +53,10 @@ internal fun NewIngredientScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RecipeHeader("Thêm nguyên liệu mới", onBack)
-        Text("Đề xuất chỉ được lưu trên thiết bị này.", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "Nguyên liệu mới có thể dùng ngay trong Tủ lạnh và Tạo công thức, đồng thời được gửi lên hệ thống để quản trị viên duyệt.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
         OutlinedTextField(
             name, { name = it; saveError = false }, Modifier.fillMaxWidth(),
             label = { Text("Tên nguyên liệu") },

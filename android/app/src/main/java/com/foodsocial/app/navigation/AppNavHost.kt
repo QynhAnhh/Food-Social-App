@@ -1346,19 +1346,37 @@ private fun CookMateNavigation(
                         val key = ingredientKey(proposal.name)
                         val valid = ingredientProposalNameError(proposal.name, catalogNames + proposals.all.keys) == null
                         if (valid) {
+                            val trimmedName = proposal.name.trim()
+                            val unit = proposal.unit.ifBlank { "g" }
+                            val tempId = "custom-$key"
                             proposals.edit().putString(key, proposal.encode()).apply()
+                            // Thêm ngay vào danh mục trong RAM để dùng lập tức ở Tủ lạnh & Tạo món
+                            if (dbIngredients.none { ingredientKey(it.name) == key }) {
+                                dbIngredients = dbIngredients + Ingredient(
+                                    id = tempId,
+                                    name = trimmedName,
+                                    category = proposal.category,
+                                    unit = unit,
+                                )
+                            }
                             scope.launch {
                                 val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
                                 CookMateBackendClient.createCustomIngredient(
-                                    name = proposal.name.trim(),
+                                    name = trimmedName,
                                     category = proposal.category.name,
-                                    standardUnit = proposal.unit.ifBlank { "gram" },
+                                    standardUnit = unit,
                                     isAllergenCommon = proposal.isAllergenCommon,
                                     idToken = token,
-                                )
+                                ).onSuccess { createdId ->
+                                    dbIngredients = dbIngredients.map { ing ->
+                                        if (ing.id == tempId || ingredientKey(ing.name) == key) {
+                                            ing.copy(id = "ing-$createdId", catalogId = createdId)
+                                        } else ing
+                                    }
+                                }
                             }
                             navController.popBackStack()
-                            notify("Đã gửi đề xuất nguyên liệu mới chờ quản trị viên duyệt.")
+                            notify("Đã thêm nguyên liệu mới. Bạn có thể dùng ngay trong Tủ lạnh và Tạo món!")
                         }
                         valid
                     },
