@@ -1,8 +1,37 @@
 import { Response } from 'express';
+import { z } from 'zod';
 import { AuthRequest } from '../../common/middlewares/auth.middleware';
 import { ErrorCodes } from '../../common/errors';
-import { prisma } from '../../config/prisma';
 import * as recipesService from './recipes.service';
+
+const recipeStepSchema = z.object({
+  stepNumber: z.number().int('Số thứ tự bước phải là số nguyên.').positive('Số thứ tự bước phải là số nguyên dương.'),
+  instruction: z.string().trim().min(1, 'Hướng dẫn bước thực hiện không được để trống.'),
+  imageUrl: z.string().trim().nullable().optional(),
+  timerSeconds: z.number().int('Thời gian hẹn giờ phải là số nguyên.').nonnegative('Thời gian hẹn giờ không hợp lệ.').nullable().optional(),
+});
+
+const recipeIngredientSchema = z.object({
+  ingredientId: z.number().int('Mã nguyên liệu phải là số nguyên.').positive('Mã nguyên liệu không hợp lệ.'),
+  quantity: z.number().positive('Định lượng nguyên liệu phải lớn hơn 0.'),
+  note: z.string().trim().nullable().optional(),
+});
+
+const createRecipeSchema = z.object({
+  title: z.string().trim().min(1, 'Tiêu đề công thức không được để trống.').max(200, 'Tiêu đề công thức tối đa 200 ký tự.'),
+  description: z.string().trim().max(2000, 'Mô tả công thức tối đa 2000 ký tự.').nullable().optional(),
+  categoryId: z.number().int('Mã danh mục phải là số nguyên.').positive('Danh mục món ăn không hợp lệ.'),
+  thumbnailUrl: z.string().trim().nullable().optional(),
+  cookingTime: z.number().int('Thời gian nấu phải là số nguyên.').positive('Thời gian nấu phải là số nguyên dương.'),
+  servings: z.number().int('Khẩu phần phải là số nguyên.').positive('Khẩu phần phải là số nguyên dương.').optional(),
+  status: z.enum(['DRAFT', 'PUBLISHED', 'HIDDEN'], {
+    errorMap: () => ({ message: 'Trạng thái công thức không hợp lệ (chỉ chấp nhận PUBLISHED, DRAFT hoặc HIDDEN).' }),
+  }).optional(),
+  dietaryTagIds: z.array(z.number().int().positive()).optional(),
+  authorId: z.string().trim().min(1).optional(),
+  steps: z.array(recipeStepSchema).optional(),
+  ingredients: z.array(recipeIngredientSchema).optional(),
+});
 
 /**
  * GET /api/v1/recipes
@@ -90,31 +119,31 @@ export const getRecipeById = async (req: AuthRequest, res: Response) => {
  */
 export const createRecipe = async (req: AuthRequest, res: Response) => {
   try {
-    const userRole = req.user!.role;
-    const authorId = userRole === 'ADMIN' && req.body.authorId
-      ? String(req.body.authorId)
-      : req.user!.id;
-
-    // Tự động chuẩn hóa steps và ingredients nếu tạo nhanh từ Admin
-    const steps = (Array.isArray(req.body.steps) && req.body.steps.length > 0)
-      ? req.body.steps
-      : [
-          { stepNumber: 1, instruction: 'Sơ chế sạch sẽ các nguyên liệu chuẩn bị nấu.' },
-          { stepNumber: 2, instruction: 'Tiến hành chế biến món ăn và điều chỉnh gia vị vừa ăn.' },
-        ];
-
-    let ingredients = req.body.ingredients;
-    if (!Array.isArray(ingredients) || ingredients.length === 0) {
-      const defaultIng = await prisma.ingredient.findFirst();
-      ingredients = [{ ingredientId: defaultIng ? defaultIng.id : 1, quantity: 100, note: 'Định lượng chuẩn' }];
+    const parsed = createRecipeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        errorCode: ErrorCodes.VALIDATION_ERROR,
+        message: parsed.error.errors[0]?.message || 'Dữ liệu công thức không hợp lệ.',
+        details: parsed.error.errors.map((e) => ({
+          field: e.path.join('.'),
+          issue: e.message,
+        })),
+      });
     }
 
+    const userRole = req.user!.role;
+    const authorId =
+      userRole === 'ADMIN' && parsed.data.authorId
+        ? parsed.data.authorId
+        : req.user!.id;
+
     const recipe = await recipesService.createRecipeTransaction({
-      ...req.body,
+      ...parsed.data,
       authorId,
       userRole,
-      steps,
-      ingredients,
+      steps: parsed.data.steps ?? [],
+      ingredients: parsed.data.ingredients ?? [],
     });
 
     return res.status(201).json({

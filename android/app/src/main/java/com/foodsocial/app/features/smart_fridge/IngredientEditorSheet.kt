@@ -15,8 +15,8 @@ import com.foodsocial.app.core.designsystem.IngredientUnitPicker
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.parseShoppingQuantity
+import com.foodsocial.app.core.network.newLocalId
 import com.foodsocial.app.data.local.sampleIngredients
-import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,7 +88,7 @@ internal fun IngredientEditorSheet(
                     submitted = true
                     if (target != null && parsedQuantity != null) {
                         onSave(target.copy(
-                            id = ingredient?.id ?: UUID.randomUUID().toString(),
+                            id = ingredient?.id ?: newLocalId(),
                             quantity = parsedQuantity,
                             expiryDate = null,
                         ))

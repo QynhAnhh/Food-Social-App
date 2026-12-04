@@ -2,6 +2,7 @@ package com.foodsocial.app.features.notification
 
 internal sealed interface NotificationTarget {
     data class Recipe(val recipeId: String) : NotificationTarget
+    data class Profile(val userId: String) : NotificationTarget
 }
 
 internal data class SampleNotification(

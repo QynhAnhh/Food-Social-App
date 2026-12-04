@@ -69,6 +69,8 @@ internal fun NotificationScreen(
                         Text(
                             when (notification.target) {
                                 is NotificationTarget.Recipe -> "Xem công thức ›"
+                                is NotificationTarget.Profile -> "Xem trang cá nhân ›"
+                                null -> ""
                             },
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelLarge,

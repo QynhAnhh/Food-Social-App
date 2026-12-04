@@ -11,12 +11,13 @@ describe('Smart Fridge & Recommendations APIs', () => {
       ingredientId: 1,
       quantity: 500,
       expiryDate: null,
-      ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram' },
+      ingredient: { id: 1, name: 'Thịt bò thăn', category: 'Meat', standardUnit: 'gram' },
     });
 
     const res = await request(app).post('/api/v1/fridge/items').set(AUTH_HEADER).send({ ingredientId: 1, quantity: 500 });
     expect(res.status).toBe(201);
     expect(res.body.data.quantity).toBe(500);
+    expect(res.body.data.category).toBe('Meat');
   });
 
   it('2. GET /fridge/recommendations - Xếp hạng đúng tỷ lệ khớp nguyên liệu', async () => {
@@ -120,5 +121,43 @@ describe('Smart Fridge & Recommendations APIs', () => {
         data: { quantity: 500 },
       }),
     );
+  });
+
+  it('6. GET /fridge/items & PUT /fridge/items/:id - Trả về trường category của nguyên liệu', async () => {
+    prismaMock.userFridgeItem.findMany.mockResolvedValueOnce([
+      {
+        id: 'fridge-item-2',
+        ingredientId: 2,
+        quantity: 200,
+        expiryDate: null,
+        updatedAt: new Date(),
+        ingredient: { id: 2, name: 'Rau muống', category: 'Greens', standardUnit: 'gram', imageUrl: null },
+      },
+    ]);
+
+    const listRes = await request(app).get('/api/v1/fridge/items').set(AUTH_HEADER);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data[0].category).toBe('Greens');
+
+    prismaMock.userFridgeItem.findFirst.mockResolvedValueOnce({
+      id: 'fridge-item-2',
+      userId: 'user-uuid-1',
+      ingredientId: 2,
+      quantity: 200,
+    });
+    prismaMock.userFridgeItem.update.mockResolvedValueOnce({
+      id: 'fridge-item-2',
+      ingredientId: 2,
+      quantity: 350,
+      expiryDate: null,
+      ingredient: { id: 2, name: 'Rau muống', category: 'Greens', standardUnit: 'gram' },
+    });
+
+    const putRes = await request(app)
+      .put('/api/v1/fridge/items/fridge-item-2')
+      .set(AUTH_HEADER)
+      .send({ quantity: 350 });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.data.category).toBe('Greens');
   });
 });

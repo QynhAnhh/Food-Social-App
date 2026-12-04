@@ -50,6 +50,39 @@ export const errorHandler: ErrorRequestHandler = (
     });
   }
 
+  // body-parser / express.json errors
+  const bodyParserErr = err as any;
+  if (
+    bodyParserErr &&
+    typeof bodyParserErr === 'object' &&
+    (bodyParserErr.type === 'entity.too.large' ||
+      bodyParserErr.status === 413 ||
+      bodyParserErr.statusCode === 413)
+  ) {
+    return res.status(413).json({
+      success: false,
+      errorCode: ErrorCodes.PAYLOAD_TOO_LARGE,
+      message: 'Dữ liệu gửi lên quá lớn, vượt quá giới hạn cho phép.',
+      details: [],
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  if (
+    err instanceof SyntaxError &&
+    (bodyParserErr?.status === 400 ||
+      bodyParserErr?.statusCode === 400 ||
+      bodyParserErr?.type === 'entity.parse.failed')
+  ) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: 'Định dạng JSON không hợp lệ.',
+      details: [],
+      timestamp: new Date().toISOString(),
+    });
+  }
+
   // application errors
   if (err instanceof AppError) {
     if (err.statusCode >= 500) {

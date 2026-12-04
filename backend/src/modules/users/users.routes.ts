@@ -4,6 +4,7 @@ import {
   optionalAuthenticate,
 } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
+import { strictWriteLimiter } from '../../common/middlewares/rate-limit';
 
 import {
   checkNickname,
@@ -69,6 +70,7 @@ usersRouter.put(
 // upload ảnh đại diện
 usersRouter.post(
   '/avatar',
+  strictWriteLimiter,
   authenticate,
   upload.single('avatar'),
   asyncHandler(uploadAvatar),

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.foodsocial.app.core.designsystem.CookMateButton
+import com.foodsocial.app.core.network.isValidRemoteImageUrl
 import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.features.recipe_detail.RecipeOverview
 
@@ -18,7 +19,7 @@ internal fun RecipePreviewScreen(
     onSave: () -> Unit,
     onSaveDraft: (() -> Unit)? = null,
 ) {
-    val hasCover = !recipe.localPhotoUri.isNullOrBlank() || !recipe.thumbnailUrl.isNullOrBlank() || recipe.image != null
+    val hasCover = !recipe.localPhotoUri.isNullOrBlank() || isValidRemoteImageUrl(recipe.thumbnailUrl) || recipe.image != null
     RecipeOverview(recipe, "Xem trước công thức", onBack) {
         if (!hasCover) {
             Text(

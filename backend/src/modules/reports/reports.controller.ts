@@ -92,14 +92,36 @@ export const reportComment = async (req: AuthRequest, res: Response) => {
   });
 };
 
+const VALID_REPORT_STATUSES = ['PENDING', 'RESOLVED', 'DISMISSED'] as const;
+const VALID_REPORT_TYPES = ['RECIPE', 'COMMENT'] as const;
+
 /**
  * GET /api/v1/reports/admin (Dành cho Admin)
  */
 export const getAdminReports = async (req: AuthRequest, res: Response) => {
   const page = parseInt(String(req.query.page || '1'), 10);
   const limit = parseInt(String(req.query.limit || '20'), 10);
-  const status = req.query.status as ReportStatus | undefined;
-  const type = req.query.type as ReportType | undefined;
+  const rawStatus = req.query.status !== undefined ? String(req.query.status).trim() : undefined;
+  const rawType = req.query.type !== undefined ? String(req.query.type).trim() : undefined;
+
+  if (rawStatus && !VALID_REPORT_STATUSES.includes(rawStatus as any)) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: 'Trạng thái báo cáo không hợp lệ (chỉ chấp nhận PENDING, RESOLVED, DISMISSED).',
+    });
+  }
+
+  if (rawType && !VALID_REPORT_TYPES.includes(rawType as any)) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: 'Loại báo cáo không hợp lệ (chỉ chấp nhận RECIPE, COMMENT).',
+    });
+  }
+
+  const status = (rawStatus || undefined) as ReportStatus | undefined;
+  const type = (rawType || undefined) as ReportType | undefined;
 
   const result = await reportsService.getReportsService({
     page,

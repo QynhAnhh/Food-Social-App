@@ -133,6 +133,7 @@ internal fun RecipeFeedback(
                 IconButton(
                     onClick = {
                         if (ratingBusy) return@IconButton
+                        val previousRating = myRating
                         myRating = score
                         ratingBusy = true
                         scope.launch {
@@ -144,7 +145,10 @@ internal fun RecipeFeedback(
                                         displayedCount = res.ratingCount
                                         onNotify("Đã chấm $score sao cho món ăn.")
                                     }
-                                    .onFailure { onNotify("Không thể lưu đánh giá lên máy chủ.") }
+                                    .onFailure { err ->
+                                        myRating = previousRating
+                                        onNotify(err.message ?: "Không thể lưu đánh giá lên máy chủ.")
+                                    }
                             } else {
                                 interactions.submitReview(recipe.id, account, score, "", emptyList(), displayName, avatarUri)
                                 onNotify("Đã chấm $score sao.")
@@ -181,7 +185,7 @@ internal fun RecipeFeedback(
                                         displayedCount = res.ratingCount
                                         onNotify("Đã xóa đánh giá sao của bạn.")
                                     }
-                                    .onFailure { onNotify("Không thể xóa sao trên máy chủ.") }
+                                    .onFailure { err -> onNotify(err.message ?: "Không thể xóa sao trên máy chủ.") }
                             } else {
                                 myRating = 0
                                 onNotify("Đã xóa sao.")
@@ -270,8 +274,11 @@ internal fun RecipeFeedback(
                         }
                         val uploadedUrls = mutableListOf<String>()
                         for (uri in photos.take(3)) {
-                            CookMateBackendClient.uploadImageUri(context, uri, token)
-                                .onSuccess { uploadedUrls += it }
+                            val uploadedUrl = CookMateBackendClient.uploadImageUri(context, uri, token).getOrElse { err ->
+                                onNotify(err.message ?: "Không thể tải ảnh bình luận lên máy chủ.")
+                                return@launch
+                            }
+                            uploadedUrls += uploadedUrl
                         }
                         val editId = editingCommentId
                         if (editId != null) {
@@ -283,7 +290,7 @@ internal fun RecipeFeedback(
                                     onNotify("Đã cập nhật bình luận.")
                                     reloadComments()
                                 }
-                                .onFailure { onNotify("Không thể cập nhật bình luận.") }
+                                .onFailure { err -> onNotify(err.message ?: "Không thể cập nhật bình luận.") }
                         } else {
                             CookMateBackendClient.createRecipeComment(recipe.id, commentText, uploadedUrls, token)
                                 .onSuccess {
@@ -292,7 +299,7 @@ internal fun RecipeFeedback(
                                     onNotify("Đã đăng bình luận thành công.")
                                     reloadComments()
                                 }
-                                .onFailure { onNotify("Không thể gửi bình luận.") }
+                                .onFailure { err -> onNotify(err.message ?: "Không thể gửi bình luận.") }
                         }
                     } finally {
                         commentBusy = false
@@ -350,7 +357,7 @@ internal fun RecipeFeedback(
                                             comments = comments.filterNot { it.id == item.id }
                                             onNotify("Đã xóa bình luận.")
                                         }
-                                        .onFailure { onNotify("Không thể xóa bình luận.") }
+                                        .onFailure { err -> onNotify(err.message ?: "Không thể xóa bình luận.") }
                                 }
                             }) { Icon(Icons.Rounded.DeleteOutline, "Xóa bình luận", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) }
                         } else if (account != null) {
@@ -383,7 +390,7 @@ internal fun RecipeFeedback(
                     if (token != null) {
                         CookMateBackendClient.reportComment(targetCommentId, reason, details, token)
                             .onSuccess { onNotify("Đã gửi báo cáo bình luận tới quản trị viên.") }
-                            .onFailure { onNotify("Không thể gửi báo cáo.") }
+                            .onFailure { err -> onNotify(err.message ?: "Không thể gửi báo cáo.") }
                     } else {
                         onNotify("Vui lòng đăng nhập Google để báo cáo vi phạm.")
                     }

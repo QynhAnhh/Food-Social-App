@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { AuthRequest } from '../../common/middlewares/auth.middleware';
 import { ErrorCodes } from '../../common/errors';
 import { BadRequestError } from '../../common/errors/app-error';
-import { uploadImage, isStorageConfigured } from '../../common/services/storage.service';
+import {
+  uploadImage,
+  isStorageConfigured,
+  isOwnedUploadUrl,
+} from '../../common/services/storage.service';
 import * as socialService from './social.service';
 
 export const commentUpload = multer({
@@ -178,7 +182,13 @@ export const getRecipeComments = async (req: AuthRequest, res: Response) => {
   const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '15'), 10) || 15));
   const hasImage = req.query.hasImage === 'true';
 
-  const data = await socialService.getRecipeCommentsService(recipeId, { page, limit, hasImage });
+  const data = await socialService.getRecipeCommentsService(recipeId, {
+    page,
+    limit,
+    hasImage,
+    requesterId: req.user?.id,
+    requesterRole: req.user?.role,
+  });
 
   return res.status(200).json({
     success: true,
@@ -271,6 +281,14 @@ export const createRecipeComment = async (req: AuthRequest, res: Response) => {
     });
   }
 
+  if (bodyUrls.some((url) => !isOwnedUploadUrl(url))) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.INVALID_INPUT,
+      message: 'URL hình ảnh không hợp lệ hoặc không thuộc hệ thống lưu trữ của ứng dụng.',
+    });
+  }
+
   let uploadedUrls: string[] = [];
   if (filesCount > 0) {
     if (!isStorageConfigured()) {
@@ -332,6 +350,14 @@ export const updateRecipeComment = async (req: AuthRequest, res: Response) => {
       success: false,
       errorCode: ErrorCodes.VALIDATION_ERROR,
       message: `Mỗi bình luận chỉ được đính kèm tối đa ${MAX_COMMENT_IMAGES} hình ảnh.`,
+    });
+  }
+
+  if (bodyUrls && bodyUrls.some((url) => !isOwnedUploadUrl(url))) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.INVALID_INPUT,
+      message: 'URL hình ảnh không hợp lệ hoặc không thuộc hệ thống lưu trữ của ứng dụng.',
     });
   }
 

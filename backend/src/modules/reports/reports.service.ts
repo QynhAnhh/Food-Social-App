@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma';
 import { NotFoundError, ConflictError, BadRequestError } from '../../common/errors/app-error';
 import { ErrorCodes } from '../../common/errors/error-codes';
-import { deleteImageByUrl } from '../../common/services/storage.service';
+import { deleteUnusedOwnedImage } from '../social/social.service';
 import { ReportType, ReportStatus, ReportReason } from '@prisma/client';
 
 export interface CreateReportInput {
@@ -210,6 +210,7 @@ export async function getReportsService(query: GetReportsQuery) {
     pagination: {
       page,
       limit,
+      total: totalItems,
       totalItems,
       totalPages: Math.ceil(totalItems / limit),
     },
@@ -232,32 +233,72 @@ export async function resolveReportService(reportId: string, input: ResolveRepor
     throw new NotFoundError('Báo cáo không tồn tại.', ErrorCodes.REPORT_NOT_FOUND);
   }
 
-  // Thực thi hành động tương ứng nếu admin yêu cầu
-  if (input.action === 'HIDE_RECIPE' && report.recipeId) {
-    await prisma.recipe.update({
-      where: { id: report.recipeId },
-      data: { status: 'HIDDEN' },
-    });
-  } else if (input.action === 'DELETE_COMMENT' && report.commentId) {
-    const commentImageUrls: string[] = Array.isArray(report.comment?.imageUrls)
-      ? report.comment.imageUrls
-      : [];
-    for (const url of commentImageUrls) {
-      void deleteImageByUrl(url);
-    }
-    await prisma.recipeComment.delete({
-      where: { id: report.commentId },
-    });
-  }
+  const adminNote = input.adminNote?.trim() || null;
+  // Khi từ chối báo cáo (DISMISSED), không thực thi các hành động ẩn bài hay xóa bình luận
+  const effectiveAction = input.status === 'DISMISSED' ? 'NONE' : (input.action || 'NONE');
 
-  // Cập nhật trạng thái báo cáo
-  const updatedReport = await prisma.report.update({
-    where: { id: reportId },
-    data: {
-      status: input.status,
-      adminNote: input.adminNote?.trim() || null,
-    },
+  const { updatedReport, deletedCommentImages } = await prisma.$transaction(async (tx) => {
+    // 1. Cập nhật báo cáo hiện tại TRƯỚC khi xóa bình luận (tránh cascade delete gây lỗi P2025)
+    const updated = await tx.report.update({
+      where: { id: reportId },
+      data: {
+        status: input.status,
+        adminNote,
+      },
+    });
+
+    // 2. Đồng bộ trạng thái các báo cáo PENDING khác cùng nhắm vào comment/recipe này
+    if (input.status === 'RESOLVED') {
+      if (report.commentId) {
+        await tx.report.updateMany({
+          where: {
+            commentId: report.commentId,
+            status: ReportStatus.PENDING,
+            id: { not: reportId },
+          },
+          data: {
+            status: ReportStatus.RESOLVED,
+            adminNote,
+          },
+        });
+      } else if (report.recipeId) {
+        await tx.report.updateMany({
+          where: {
+            recipeId: report.recipeId,
+            status: ReportStatus.PENDING,
+            id: { not: reportId },
+          },
+          data: {
+            status: ReportStatus.RESOLVED,
+            adminNote,
+          },
+        });
+      }
+    }
+
+    // 3. Thực thi hành động tương ứng nếu admin yêu cầu
+    let commentImages: string[] = [];
+    if (effectiveAction === 'HIDE_RECIPE' && report.recipeId) {
+      await tx.recipe.update({
+        where: { id: report.recipeId },
+        data: { status: 'HIDDEN' },
+      });
+    } else if (effectiveAction === 'DELETE_COMMENT' && report.commentId) {
+      commentImages = Array.isArray(report.comment?.imageUrls)
+        ? report.comment.imageUrls
+        : [];
+      await tx.recipeComment.delete({
+        where: { id: report.commentId },
+      });
+    }
+
+    return { updatedReport: updated, deletedCommentImages: commentImages };
   });
+
+  // 4. Chỉ xóa ảnh trên Cloudinary sau khi transaction DB thành công
+  for (const url of deletedCommentImages) {
+    void deleteUnusedOwnedImage(url, prisma);
+  }
 
   return updatedReport;
 }

@@ -16,17 +16,40 @@ import {
 } from './modules/master-data/master-data.routes';
 import { searchRouter } from './modules/search/search.routes';
 import { errorHandler } from './common/middlewares/error.middleware';
+import { globalApiLimiter } from './common/middlewares/rate-limit';
 import { remoteConfigRouter } from './modules/remote-config/remote-config.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
 import { uploadRouter } from './modules/upload/upload.routes';
 
 export const app = express();
 
+// Tin tưởng 1 lớp proxy (Render / Nginx) để req.ip chính xác cho rate limiting
+app.set('trust proxy', 1);
+
 // ================= MIDDLEWARE =================
 
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+const rawCorsOrigins = process.env.CORS_ORIGINS?.trim();
+const allowedOrigins = rawCorsOrigins
+  ? rawCorsOrigins.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Cho phép request không có header Origin (ứng dụng mobile, server-to-server)
+      // hoặc khi chưa cấu hình CORS_ORIGINS
+      if (!origin || !allowedOrigins || allowedOrigins.length === 0) {
+        return callback(null, true);
+      }
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  }),
+);
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // ================= HEALTH CHECK =================
 
@@ -41,6 +64,8 @@ app.get('/health', (_req, res) => {
 // ================= API ROUTES =================
 
 const API_PREFIX = '/api/v1';
+
+app.use(API_PREFIX, globalApiLimiter);
 
 app.use(`${API_PREFIX}/auth`, authRouter);
 app.use(`${API_PREFIX}/users`, usersRouter);

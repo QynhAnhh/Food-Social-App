@@ -127,6 +127,31 @@ export async function fetchAdminSessionApi(): Promise<AdminAuthResult> {
 
 export { signOutAdmin };
 
+export type ApiResult<T> =
+  | { ok: true; data: T; message?: string }
+  | { ok: false; message: string; status?: number; errorCode?: string };
+
+export type ApiVoidResult =
+  | { ok: true; message?: string }
+  | { ok: false; message: string; status?: number; errorCode?: string };
+
+async function parseErrorResponse(
+  res: Response,
+  fallback: string,
+): Promise<{ ok: false; message: string; status: number; errorCode?: string }> {
+  try {
+    const json = await res.json();
+    return {
+      ok: false,
+      message: json?.message || fallback,
+      status: res.status,
+      errorCode: json?.errorCode,
+    };
+  } catch {
+    return { ok: false, message: fallback, status: res.status };
+  }
+}
+
 export interface Ingredient {
   id: number;
   name: string;
@@ -135,6 +160,7 @@ export interface Ingredient {
   imageUrl: string | null;
   isAllergenCommon: boolean;
   isVerified?: boolean;
+  isHidden?: boolean;
   createdBy?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -173,7 +199,12 @@ export interface RecipeItem {
     name: string;
   } | null;
   averageRating: number;
-  ratingCount: number;
+  ratingCount?: number;
+  stats?: {
+    ratingsCount: number;
+    commentsCount: number;
+    favoritesCount: number;
+  };
   cookingTime: number;
   createdAt?: string;
   updatedAt?: string;
@@ -204,8 +235,7 @@ export interface ReportItem {
   comment?: {
     id: string;
     content: string | null;
-    imageUrl: string | null;
-    imageUrls?: string[];
+    imageUrls: string[];
     recipeId: string;
     user: { id: string; fullName: string; nickname: string | null };
   } | null;
@@ -226,23 +256,25 @@ export async function fetchUnverifiedIngredients(token?: string): Promise<Ingred
   }
 }
 
-export async function verifyIngredient(id: number, token?: string): Promise<boolean> {
+export async function verifyIngredient(id: number, token?: string): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}/verify`, {
       method: 'PATCH',
       headers: await getAuthHeaders(token),
       body: JSON.stringify({}),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể duyệt nguyên liệu.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch (err) {
     console.error('Lỗi khi duyệt nguyên liệu:', err);
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function fetchStandardIngredients(sort?: string): Promise<Ingredient[]> {
   try {
-    const params = new URLSearchParams({ limit: '200', isVerified: 'true' });
+    const params = new URLSearchParams({ limit: '200', isVerified: 'true', includeHidden: 'true' });
     if (sort) params.set('sort', sort);
     const res = await fetch(`${API_BASE}/ingredients?${params.toString()}`, {
       headers: await getAuthHeaders(),
@@ -259,7 +291,7 @@ export async function fetchStandardIngredients(sort?: string): Promise<Ingredien
 
 export async function fetchCategories(): Promise<Category[]> {
   try {
-    const res = await fetch(`${API_BASE}/categories`, {
+    const res = await fetch(`${API_BASE}/categories?includeHidden=true`, {
       headers: await getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh mục`);
@@ -272,16 +304,34 @@ export async function fetchCategories(): Promise<Category[]> {
   }
 }
 
+const MAX_PAGINATION_PAGES = 40;
+
 export async function fetchRecipes(sort?: string, token?: string): Promise<RecipeItem[]> {
   try {
-    const params = new URLSearchParams({ limit: '50', status: 'ALL', useDefaultFilter: 'false' });
-    if (sort) params.set('sortBy', sort);
-    const res = await fetch(`${API_BASE}/recipes?${params.toString()}`, {
-      headers: await getAuthHeaders(token),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải công thức`);
-    const json = await res.json();
-    return Array.isArray(json.data?.items) ? json.data.items : [];
+    const allItems: RecipeItem[] = [];
+    for (let page = 1; page <= MAX_PAGINATION_PAGES; page++) {
+      const params = new URLSearchParams({
+        limit: '50',
+        page: String(page),
+        status: 'ALL',
+        useDefaultFilter: 'false',
+      });
+      if (sort) params.set('sortBy', sort);
+      const res = await fetch(`${API_BASE}/recipes?${params.toString()}`, {
+        headers: await getAuthHeaders(token),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải công thức`);
+      const json = await res.json();
+      const items: RecipeItem[] = Array.isArray(json.data?.items) ? json.data.items : [];
+      allItems.push(...items);
+
+      const pagination = json.data?.pagination;
+      const totalPages = Number(pagination?.totalPages ?? 1);
+      if (!pagination || page >= totalPages || items.length === 0) {
+        break;
+      }
+    }
+    return allItems;
   } catch (err) {
     console.error('Lỗi gọi API recipes:', err);
     return [];
@@ -290,15 +340,29 @@ export async function fetchRecipes(sort?: string, token?: string): Promise<Recip
 
 export async function fetchAdminReports(token?: string, status?: string): Promise<ReportItem[]> {
   try {
-    const params = new URLSearchParams({ limit: '100' });
-    if (status) params.set('status', status);
-    const res = await fetch(`${API_BASE}/reports/admin?${params.toString()}`, {
-      headers: await getAuthHeaders(token),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh sách báo cáo`);
-    const json = await res.json();
-    if (Array.isArray(json.data?.items)) return json.data.items;
-    return Array.isArray(json.data) ? json.data : [];
+    const allItems: ReportItem[] = [];
+    for (let page = 1; page <= MAX_PAGINATION_PAGES; page++) {
+      const params = new URLSearchParams({ limit: '100', page: String(page) });
+      if (status) params.set('status', status);
+      const res = await fetch(`${API_BASE}/reports/admin?${params.toString()}`, {
+        headers: await getAuthHeaders(token),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh sách báo cáo`);
+      const json = await res.json();
+      const items: ReportItem[] = Array.isArray(json.data?.items)
+        ? json.data.items
+        : Array.isArray(json.data)
+          ? json.data
+          : [];
+      allItems.push(...items);
+
+      const pagination = json.data?.pagination;
+      const totalPages = Number(pagination?.totalPages ?? 1);
+      if (!pagination || page >= totalPages || items.length === 0) {
+        break;
+      }
+    }
+    return allItems;
   } catch (err) {
     console.error('Lỗi gọi API reports/admin:', err);
     return [];
@@ -313,23 +377,25 @@ export async function resolveAdminReport(
     action?: 'HIDE_RECIPE' | 'DELETE_COMMENT' | 'NONE';
   },
   token?: string,
-): Promise<boolean> {
+): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/reports/admin/${reportId}/resolve`, {
       method: 'PATCH',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể xử lý báo cáo trên máy chủ.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch (err) {
     console.error('Lỗi khi xử lý báo cáo:', err);
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function fetchDietaryRegimes(): Promise<DietaryRegime[]> {
   try {
-    const res = await fetch(`${API_BASE}/dietary-regimes`, {
+    const res = await fetch(`${API_BASE}/dietary-regimes?includeHidden=true`, {
       headers: await getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải chế độ ăn`);
@@ -345,172 +411,193 @@ export async function fetchDietaryRegimes(): Promise<DietaryRegime[]> {
 export async function createCategoryApi(
   data: { name: string; slug?: string; iconUrl?: string },
   token?: string,
-): Promise<Category | null> {
+): Promise<ApiResult<Category>> {
   try {
     const res = await fetch(`${API_BASE}/categories`, {
       method: 'POST',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể tạo danh mục.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function updateCategoryApi(
   id: number,
-  data: { name?: string; slug?: string; iconUrl?: string },
+  data: { name?: string; slug?: string; iconUrl?: string; isHidden?: boolean },
   token?: string,
-): Promise<Category | null> {
+): Promise<ApiResult<Category>> {
   try {
     const res = await fetch(`${API_BASE}/categories/${id}`, {
       method: 'PUT',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể cập nhật danh mục.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
-export async function deleteCategoryApi(id: number, token?: string): Promise<boolean> {
+export async function deleteCategoryApi(id: number, token?: string): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/categories/${id}`, {
       method: 'DELETE',
       headers: await getAuthHeaders(token),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể xóa danh mục.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch {
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function createDietaryRegimeApi(
   data: { name: string; slug?: string; description?: string },
   token?: string,
-): Promise<DietaryRegime | null> {
+): Promise<ApiResult<DietaryRegime>> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes`, {
       method: 'POST',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể tạo chế độ ăn.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function updateDietaryRegimeApi(
   id: number,
-  data: { name?: string; slug?: string; description?: string },
+  data: { name?: string; slug?: string; description?: string; isHidden?: boolean },
   token?: string,
-): Promise<DietaryRegime | null> {
+): Promise<ApiResult<DietaryRegime>> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
       method: 'PUT',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể cập nhật chế độ ăn.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
-export async function deleteDietaryRegimeApi(id: number, token?: string): Promise<boolean> {
+export async function deleteDietaryRegimeApi(id: number, token?: string): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
       method: 'DELETE',
       headers: await getAuthHeaders(token),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể xóa chế độ ăn.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch {
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function createIngredientApi(
   data: { name: string; category?: string; standardUnit?: string; isAllergenCommon?: boolean },
   token?: string,
-): Promise<Ingredient | null> {
+): Promise<ApiResult<Ingredient>> {
   try {
     const res = await fetch(`${API_BASE}/ingredients`, {
       method: 'POST',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể tạo nguyên liệu.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
 export async function updateIngredientApi(
   id: number,
-  data: { name?: string; category?: string; standardUnit?: string; isAllergenCommon?: boolean; isVerified?: boolean },
+  data: {
+    name?: string;
+    category?: string;
+    standardUnit?: string;
+    isAllergenCommon?: boolean;
+    isVerified?: boolean;
+    isHidden?: boolean;
+  },
   token?: string,
-): Promise<Ingredient | null> {
+): Promise<ApiResult<Ingredient>> {
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}`, {
       method: 'PUT',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể cập nhật nguyên liệu.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
-export async function deleteIngredientApi(id: number, token?: string): Promise<boolean> {
+export async function deleteIngredientApi(id: number, token?: string): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}`, {
       method: 'DELETE',
       headers: await getAuthHeaders(token),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể xóa nguyên liệu.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch {
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
-export async function updateRecipeStatusApi(id: string, status: string, token?: string): Promise<boolean> {
+export async function updateRecipeStatusApi(
+  id: string,
+  status: string,
+  token?: string,
+): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/recipes/${id}/status`, {
       method: 'PATCH',
       headers: await getAuthHeaders(token),
       body: JSON.stringify({ status }),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể cập nhật trạng thái công thức.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch {
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
-export async function deleteRecipeApi(id: string, token?: string): Promise<boolean> {
+export async function deleteRecipeApi(id: string, token?: string): Promise<ApiVoidResult> {
   try {
     const res = await fetch(`${API_BASE}/recipes/${id}`, {
       method: 'DELETE',
       headers: await getAuthHeaders(token),
     });
-    return res.ok;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể xóa công thức.');
+    const json = await res.json().catch(() => null);
+    return { ok: true, message: json?.message };
   } catch {
-    return false;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }
 
@@ -531,7 +618,7 @@ export interface CreateRecipeInput {
   title: string;
   description?: string;
   categoryId: number;
-  thumbnailUrl: string;
+  thumbnailUrl: string | null;
   cookingTime: number;
   servings?: number;
   status?: 'PUBLISHED' | 'HIDDEN' | 'DRAFT';
@@ -540,7 +627,7 @@ export interface CreateRecipeInput {
   ingredients: CreateRecipeIngredientInput[];
 }
 
-export async function uploadImageApi(file: File, token?: string): Promise<string | null> {
+export async function uploadImageApi(file: File, token?: string): Promise<ApiResult<string>> {
   try {
     const formData = new FormData();
     formData.append('file', file);
@@ -550,26 +637,33 @@ export async function uploadImageApi(file: File, token?: string): Promise<string
       headers: await getAuthHeaders(token, false),
       body: formData,
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Tải ảnh lên thất bại.');
     const json = await res.json();
-    return json.data?.url || null;
+    const url = json.data?.url;
+    if (!url) {
+      return { ok: false, message: json?.message || 'Máy chủ không trả về đường dẫn ảnh.' };
+    }
+    return { ok: true, data: url, message: json?.message };
   } catch (err) {
     console.error('Lỗi khi tải ảnh:', err);
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến dịch vụ tải ảnh.' };
   }
 }
 
-export async function createRecipeApi(data: CreateRecipeInput, token?: string): Promise<RecipeItem | null> {
+export async function createRecipeApi(
+  data: CreateRecipeInput,
+  token?: string,
+): Promise<ApiResult<RecipeItem>> {
   try {
     const res = await fetch(`${API_BASE}/recipes`, {
       method: 'POST',
       headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return parseErrorResponse(res, 'Không thể tạo công thức món ăn.');
     const json = await res.json();
-    return json.data;
+    return { ok: true, data: json.data, message: json.message };
   } catch {
-    return null;
+    return { ok: false, message: 'Không thể kết nối đến máy chủ.' };
   }
 }

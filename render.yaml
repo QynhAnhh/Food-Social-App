@@ -32,6 +32,9 @@ services:
         sync: false
       - key: ADMIN_EMAILS
         sync: false
+      # Chỉ cho phép trình duyệt từ các origin này gọi API (app Android không gửi Origin nên không bị ảnh hưởng)
+      - key: CORS_ORIGINS
+        value: https://food-social-admin.onrender.com,http://localhost:3000
 
   # Admin Dashboard (React + Vite) — Static Site, không bị sleep như Web Service gói Free
   - type: web

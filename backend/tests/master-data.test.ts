@@ -243,4 +243,113 @@ describe('Master Data APIs', () => {
       .send({ name: 'Món mới' });
     expect(userRes.status).toBe(403);
   });
+
+  it('13. H: GET /categories loại trừ isHidden=true theo mặc định và chỉ trả về khi ADMIN truyền ?includeHidden=true', async () => {
+    prismaMock.category.findMany.mockResolvedValueOnce([
+      { id: 1, name: 'Bữa chính', slug: 'bua-chinh', iconUrl: null, isHidden: false },
+    ]);
+
+    const publicRes = await request(app).get('/api/v1/categories?includeHidden=true');
+    expect(publicRes.status).toBe(200);
+    expect(publicRes.body.data[0].isHidden).toBe(false);
+    expect(prismaMock.category.findMany).toHaveBeenCalledWith({
+      where: { isHidden: false },
+      orderBy: { id: 'asc' },
+    });
+
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: 'admin-1',
+      firebaseUid: 'firebase-uid-123',
+      email: 'admin@gmail.com',
+      nickname: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+    });
+    prismaMock.category.findMany.mockResolvedValueOnce([
+      { id: 1, name: 'Bữa chính', slug: 'bua-chinh', iconUrl: null, isHidden: false },
+      { id: 2, name: 'Đã ẩn', slug: 'da-an', iconUrl: null, isHidden: true },
+    ]);
+
+    const adminRes = await request(app)
+      .get('/api/v1/categories?includeHidden=true')
+      .set(AUTH_HEADER);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.data).toHaveLength(2);
+    expect(adminRes.body.data[1].isHidden).toBe(true);
+    expect(prismaMock.category.findMany).toHaveBeenLastCalledWith({
+      where: {},
+      orderBy: { id: 'asc' },
+    });
+  });
+
+  it('14. H: PUT /categories/:id, /dietary-regimes/:id, /ingredients/:id hỗ trợ cập nhật isHidden', async () => {
+    const adminUser = {
+      id: 'admin-1',
+      firebaseUid: 'firebase-uid-123',
+      email: 'admin@gmail.com',
+      nickname: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+    };
+    prismaMock.user.findUnique.mockResolvedValueOnce(adminUser);
+    prismaMock.category.update.mockResolvedValueOnce({
+      id: 1,
+      name: 'Bữa chính',
+      slug: 'bua-chinh',
+      iconUrl: null,
+      isHidden: true,
+    });
+
+    const catRes = await request(app)
+      .put('/api/v1/categories/1')
+      .set(AUTH_HEADER)
+      .send({ isHidden: true });
+    expect(catRes.status).toBe(200);
+    expect(catRes.body.data.isHidden).toBe(true);
+
+    prismaMock.user.findUnique.mockResolvedValueOnce(adminUser);
+    prismaMock.ingredient.update.mockResolvedValueOnce({
+      id: 2,
+      name: 'Hành lá',
+      category: 'Greens',
+      standardUnit: 'gram',
+      isHidden: true,
+    });
+
+    const ingRes = await request(app)
+      .put('/api/v1/ingredients/2')
+      .set(AUTH_HEADER)
+      .send({ isHidden: true });
+    expect(ingRes.status).toBe(200);
+    expect(ingRes.body.data.isHidden).toBe(true);
+  });
+
+  it('15. B7: Xóa nguyên liệu/danh mục đang được tham chiếu (P2003) trả về 409 CONFLICT', async () => {
+    const adminUser = {
+      id: 'admin-1',
+      firebaseUid: 'firebase-uid-123',
+      email: 'admin@gmail.com',
+      nickname: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+    };
+
+    prismaMock.user.findUnique.mockResolvedValueOnce(adminUser);
+    prismaMock.ingredient.delete.mockRejectedValueOnce(Object.assign(new Error('FK error'), { code: 'P2003' }));
+
+    const ingRes = await request(app)
+      .delete('/api/v1/ingredients/1')
+      .set(AUTH_HEADER);
+    expect(ingRes.status).toBe(409);
+    expect(ingRes.body.errorCode).toBe('CONFLICT');
+
+    prismaMock.user.findUnique.mockResolvedValueOnce(adminUser);
+    prismaMock.category.delete.mockRejectedValueOnce(Object.assign(new Error('FK error'), { code: 'P2003' }));
+
+    const catRes = await request(app)
+      .delete('/api/v1/categories/1')
+      .set(AUTH_HEADER);
+    expect(catRes.status).toBe(409);
+    expect(catRes.body.errorCode).toBe('CONFLICT');
+  });
 });

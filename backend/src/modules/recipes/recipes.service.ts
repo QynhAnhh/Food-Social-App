@@ -171,11 +171,11 @@ export async function getRecipesList(
   }
 
   // Sắp xếp
-  let orderBy: Prisma.RecipeOrderByWithRelationInput = { updatedAt: 'desc' };
+  let orderBy: Prisma.RecipeOrderByWithRelationInput = { createdAt: 'desc' };
   if (sortBy === 'oldest') {
-    orderBy = { updatedAt: 'asc' };
+    orderBy = { createdAt: 'asc' };
   } else if (sortBy === 'newest') {
-    orderBy = { updatedAt: 'desc' };
+    orderBy = { createdAt: 'desc' };
   } else if (sortBy === 'rating') {
     orderBy = { averageRating: 'desc' };
   } else if (sortBy === 'cooking_time' || sortBy === 'cookingTime') {

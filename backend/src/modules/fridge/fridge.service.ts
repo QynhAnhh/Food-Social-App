@@ -9,6 +9,7 @@ export interface FridgeItemDto {
   id: string;
   ingredientId: number;
   name: string;
+  category: string | null;
   quantity: number;
   unit: string;
   imageUrl?: string | null;
@@ -45,6 +46,7 @@ export async function getFridgeItemsService(
     id: item.id,
     ingredientId: item.ingredientId,
     name: item.ingredient.name,
+    category: item.ingredient.category ?? null,
     quantity: item.quantity,
     unit: item.ingredient.standardUnit,
     imageUrl: item.ingredient.imageUrl,
@@ -104,6 +106,7 @@ export async function addFridgeItemService(
     id: item.id,
     ingredientId: item.ingredientId,
     name: item.ingredient.name,
+    category: item.ingredient.category ?? null,
     quantity: item.quantity,
     unit: item.ingredient.standardUnit,
     expiryDate: item.expiryDate,
@@ -150,6 +153,7 @@ export async function updateFridgeItemService(
     id: updated.id,
     ingredientId: updated.ingredientId,
     name: updated.ingredient.name,
+    category: updated.ingredient.category ?? null,
     quantity: updated.quantity,
     unit: updated.ingredient.standardUnit,
     expiryDate: updated.expiryDate,

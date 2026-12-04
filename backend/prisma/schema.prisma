@@ -81,6 +81,7 @@ model Category {
   name         String        @unique
   slug         String        @unique
   iconUrl      String?       @map("icon_url")
+  isHidden     Boolean       @default(false) @map("is_hidden")
   recipes      Recipe[]
   savedFilters SavedFilter[]
 
@@ -92,6 +93,7 @@ model DietaryRegime {
   name        String             @unique
   slug        String             @unique
   description String?
+  isHidden    Boolean            @default(false) @map("is_hidden")
   recipes     RecipeDietaryTag[]
 
   @@map("dietary_regimes")
@@ -105,6 +107,7 @@ model Ingredient {
   imageUrl         String?  @map("image_url")
   isAllergenCommon Boolean  @default(false) @map("is_allergen_common")
   isVerified       Boolean  @default(true) @map("is_verified")
+  isHidden         Boolean  @default(false) @map("is_hidden")
   createdBy        String?  @map("created_by")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")

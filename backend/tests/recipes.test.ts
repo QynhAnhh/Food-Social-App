@@ -145,4 +145,60 @@ describe('Recipes APIs', () => {
     const res = await request(app).delete('/api/v1/recipes/rec-101');
     expect(res.status).toBe(401);
   });
+
+  it('10. GET /api/v1/recipes?sortBy=newest - Sắp xếp theo createdAt giảm dần (B6)', async () => {
+    (prismaMock.recipe.findMany as jest.Mock).mockResolvedValueOnce([]);
+    (prismaMock.recipe.count as jest.Mock).mockResolvedValueOnce(0);
+
+    const res = await request(app).get('/api/v1/recipes?sortBy=newest');
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.recipe.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+  });
+
+  it('11. POST /api/v1/recipes - Không tự chèn steps/ingredients giả khi thiếu và validate bằng Zod (B2)', async () => {
+    const missingStepsRes = await request(app)
+      .post('/api/v1/recipes')
+      .set(AUTH_HEADER)
+      .send({
+        title: 'Món thiếu bước',
+        categoryId: 1,
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+        cookingTime: 15,
+        ingredients: [{ ingredientId: 1, quantity: 100 }],
+      });
+    expect(missingStepsRes.status).toBe(400);
+    expect(missingStepsRes.body.errorCode).toBe('RECIPE_MISSING_STEPS');
+
+    const missingIngredientsRes = await request(app)
+      .post('/api/v1/recipes')
+      .set(AUTH_HEADER)
+      .send({
+        title: 'Món thiếu nguyên liệu',
+        categoryId: 1,
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+        cookingTime: 15,
+        steps: [{ stepNumber: 1, instruction: 'Bước 1' }],
+      });
+    expect(missingIngredientsRes.status).toBe(400);
+    expect(missingIngredientsRes.body.errorCode).toBe('RECIPE_MISSING_INGREDIENTS');
+
+    const invalidPayloadRes = await request(app)
+      .post('/api/v1/recipes')
+      .set(AUTH_HEADER)
+      .send({
+        title: 'Món sai định lượng',
+        categoryId: 1,
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+        cookingTime: 15,
+        steps: [{ stepNumber: 1, instruction: '' }],
+        ingredients: [{ ingredientId: 1, quantity: -5 }],
+      });
+    expect(invalidPayloadRes.status).toBe(400);
+    expect(invalidPayloadRes.body.errorCode).toBe('VALIDATION_ERROR');
+  });
 });

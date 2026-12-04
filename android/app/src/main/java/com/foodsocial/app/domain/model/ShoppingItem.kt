@@ -1,8 +1,8 @@
 package com.foodsocial.app.domain.model
 
+import com.foodsocial.app.core.network.newLocalId
 import java.math.BigDecimal
 import java.math.MathContext
-import java.util.UUID
 
 internal data class ShoppingSource(
     val recipeId: String,
@@ -14,7 +14,7 @@ internal data class ShoppingItem(
     val name: String,
     val quantity: BigDecimal?,
     val unit: String,
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = newLocalId(),
     val purchased: Boolean = false,
     val ingredientId: Int? = null,
     val sources: List<ShoppingSource> = emptyList(),

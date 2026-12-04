@@ -115,6 +115,7 @@ describe('Notifications Service & referenceId propagation', () => {
       id: 'recipe-1',
       title: 'Phở bò',
       authorId: 'chef-2',
+      status: 'PUBLISHED',
     });
     (prismaMock.recipeRating.upsert as jest.Mock).mockResolvedValue({
       id: 'rating-1',
@@ -143,6 +144,7 @@ describe('Notifications Service & referenceId propagation', () => {
       id: 'recipe-1',
       title: 'Phở bò',
       authorId: 'chef-2',
+      status: 'PUBLISHED',
     });
     (prismaMock.recipeComment.create as jest.Mock).mockResolvedValue({
       id: 'comment-1',

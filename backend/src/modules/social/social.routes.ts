@@ -5,6 +5,7 @@ import {
   optionalAuthenticate,
 } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
+import { strictWriteLimiter } from '../../common/middlewares/rate-limit';
 
 import {
   getNewsFeed,
@@ -90,6 +91,7 @@ socialRouter.get(
 
 socialRouter.post(
   '/recipes/:recipeId/comments',
+  strictWriteLimiter,
   authenticate,
   commentUpload.array('images', 3),
   asyncHandler(createRecipeComment),

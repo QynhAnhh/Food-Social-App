@@ -204,7 +204,7 @@ export async function globalSearchService(
 
   // 3. Tìm kiếm nguyên liệu (ingredients)
   if (type === 'all' || type === 'ingredients') {
-    const where: any = {};
+    const where: any = { isHidden: false };
     if (q) {
       where.name = { contains: q, mode: 'insensitive' };
     }
