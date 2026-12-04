@@ -1,12 +1,12 @@
-
 import { Router } from 'express';
 import { asyncHandler } from '../../common/middlewares/async-handler';
-import { adminLogin, googleLogin } from './auth.controller';
+import { authenticate } from '../../common/middlewares/auth.middleware';
+import { getMe, googleLogin } from './auth.controller';
 
 export const authRouter = Router();
 
-// Google Login API
+// Google Login API (dùng chung cho App Android và Admin Dashboard)
 authRouter.post('/google', asyncHandler(googleLogin));
 
-// Admin Console Login API
-authRouter.post('/admin-login', asyncHandler(adminLogin));
+// Hồ sơ người dùng hiện tại (Admin Dashboard dùng để kiểm tra role = ADMIN)
+authRouter.get('/me', authenticate, asyncHandler(getMe));

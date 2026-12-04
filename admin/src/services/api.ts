@@ -1,121 +1,131 @@
-const VITE_ENV = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
+import { getFirebaseIdToken, signInWithGoogle, signOutAdmin } from './firebase';
+
 const API_BASE = String(
-  VITE_ENV.VITE_API_BASE_URL ||
-    (VITE_ENV.PROD ? 'https://food-social-backend.onrender.com/api/v1' : '/api/v1'),
+  import.meta.env.VITE_API_BASE_URL ||
+    (import.meta.env.PROD ? 'https://food-social-backend.onrender.com/api/v1' : '/api/v1'),
 ).replace(/\/$/, '');
-const ADMIN_AUTH_STORAGE_KEY = 'food_social_admin_auth';
 
-function getStoredAdminToken(): string | undefined {
-  try {
-    const saved = localStorage.getItem(ADMIN_AUTH_STORAGE_KEY);
-    if (!saved) return undefined;
-    const parsed = JSON.parse(saved) as { token?: string; expiresAt?: number };
-    if (!parsed?.token || (typeof parsed.expiresAt === 'number' && Date.now() >= parsed.expiresAt)) {
-      return undefined;
-    }
-    return parsed.token;
-  } catch {
-    return undefined;
-  }
-}
-
-function getAuthHeaders(token?: string, includeJson = true): Record<string, string> {
-  const effectiveToken = token || getStoredAdminToken();
+/**
+ * Header xác thực cho mọi request Admin: luôn dùng Firebase ID Token mới nhất của tài khoản Google
+ * đang đăng nhập (SDK tự làm mới token mỗi giờ). Tham số `token` chỉ để tương thích chữ ký cũ.
+ */
+async function getAuthHeaders(token?: string, includeJson = true): Promise<Record<string, string>> {
+  const effectiveToken = (await getFirebaseIdToken()) || token;
   return {
     ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
     ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
   };
 }
 
-export interface AdminLoginResponse {
-  token: string;
-  expiresAt: number;
-  user: {
-    id: string;
-    email: string;
-    nickname: string | null;
-    fullName: string;
-    role: 'ADMIN';
+export interface AdminProfile {
+  id: string;
+  email: string;
+  nickname: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  role: 'ADMIN';
+}
+
+type AdminAuthResult = { ok: true; data: AdminProfile } | { ok: false; message: string };
+
+function toAdminProfile(user: any): AdminProfile {
+  return {
+    id: user.id,
+    email: user.email,
+    nickname: user.nickname ?? null,
+    fullName: user.fullName || 'Quản Trị Viên',
+    avatarUrl: user.avatarUrl ?? null,
+    role: 'ADMIN',
   };
 }
 
-export async function adminLoginApi(
-  email: string,
-  password: string,
-): Promise<{ ok: true; data: AdminLoginResponse } | { ok: false; message: string }> {
-  // 1. Ưu tiên đăng nhập Firebase Auth thật (Email/Password) nếu có VITE_FIREBASE_API_KEY
-  const firebaseWebApiKey = (import.meta as any).env?.VITE_FIREBASE_API_KEY as string | undefined;
-  if (firebaseWebApiKey) {
-    try {
-      const fbRes = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(firebaseWebApiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, returnSecureToken: true }),
-        },
-      );
-      const fbJson = await fbRes.json().catch(() => null);
-      if (fbRes.ok && fbJson?.idToken) {
-        const syncRes = await fetch(`${API_BASE}/auth/google`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken: fbJson.idToken }),
-        });
-        const syncJson = await syncRes.json().catch(() => null);
-        const user = syncJson?.data?.user;
-        if (syncRes.ok && user?.role === 'ADMIN') {
-          const expiresInMs = Number(fbJson.expiresIn || 3600) * 1000;
-          return {
-            ok: true,
-            data: {
-              token: fbJson.idToken,
-              expiresAt: Date.now() + expiresInMs,
-              user: {
-                id: user.id,
-                email: user.email,
-                nickname: user.nickname ?? null,
-                fullName: user.fullName || 'Quản Trị Viên',
-                role: 'ADMIN',
-              },
-            },
-          };
-        }
-        if (syncRes.ok && user && user.role !== 'ADMIN') {
-          return {
-            ok: false,
-            message: 'Tài khoản Firebase này không có quyền Quản trị viên (ADMIN).',
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('Firebase Auth admin login không khả dụng, thử Backend admin-login:', err);
-    }
-  }
+const NOT_ADMIN_MESSAGE =
+  'Tài khoản Google này không có quyền Quản trị viên (ADMIN). Vui lòng liên hệ quản trị hệ thống để được cấp quyền.';
 
-  // 2. Đăng nhập qua Backend API (/api/v1/auth/admin-login) gắn với tài khoản ADMIN trong DB
+/**
+ * Đăng nhập Admin Dashboard bằng tài khoản Google (Firebase Auth).
+ * 1. Mở popup Google → lấy Firebase ID Token.
+ * 2. Đồng bộ tài khoản qua POST /auth/google (backend tự cấp ADMIN nếu email nằm trong ADMIN_EMAILS).
+ * 3. Chỉ cho vào Dashboard khi role = ADMIN; ngược lại đăng xuất khỏi Firebase.
+ */
+export async function adminGoogleLoginApi(): Promise<AdminAuthResult> {
+  let idToken: string;
   try {
-    const res = await fetch(`${API_BASE}/auth/admin-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok || !json?.success || !json?.data?.token) {
+    const firebaseUser = await signInWithGoogle();
+    idToken = await firebaseUser.getIdToken();
+  } catch (err: any) {
+    const code: string = err?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return { ok: false, message: 'Bạn đã đóng cửa sổ đăng nhập Google.' };
+    }
+    if (code === 'auth/popup-blocked') {
+      return { ok: false, message: 'Trình duyệt đã chặn popup. Vui lòng cho phép popup và thử lại.' };
+    }
+    if (code === 'auth/unauthorized-domain') {
       return {
         ok: false,
-        message: json?.message || 'Tài khoản hoặc mật khẩu không chính xác.',
+        message: 'Tên miền này chưa được thêm vào Authorized domains trong Firebase Console.',
       };
     }
-    return { ok: true, data: json.data as AdminLoginResponse };
+    console.error('Lỗi đăng nhập Google:', err);
+    return { ok: false, message: err?.message || 'Không thể đăng nhập bằng Google.' };
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    const json = await res.json().catch(() => null);
+    const user = json?.data?.user;
+
+    if (!res.ok || !user) {
+      await signOutAdmin();
+      return { ok: false, message: json?.message || 'Không thể xác thực tài khoản với máy chủ.' };
+    }
+    if (user.role !== 'ADMIN') {
+      await signOutAdmin();
+      return { ok: false, message: NOT_ADMIN_MESSAGE };
+    }
+    return { ok: true, data: toAdminProfile(user) };
   } catch (err) {
-    console.error('Lỗi gọi API admin-login:', err);
+    console.error('Lỗi gọi API auth/google:', err);
+    await signOutAdmin();
     return {
       ok: false,
       message: 'Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra server.',
     };
   }
 }
+
+/**
+ * Kiểm tra lại phiên Admin hiện tại (khi tải lại trang) qua GET /auth/me.
+ */
+export async function fetchAdminSessionApi(): Promise<AdminAuthResult> {
+  try {
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      headers: await getAuthHeaders(),
+    });
+    const json = await res.json().catch(() => null);
+    const user = json?.data?.user;
+    if (!res.ok || !user) {
+      return { ok: false, message: json?.message || 'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.' };
+    }
+    if (user.role !== 'ADMIN') {
+      return { ok: false, message: NOT_ADMIN_MESSAGE };
+    }
+    return { ok: true, data: toAdminProfile(user) };
+  } catch (err) {
+    console.error('Lỗi gọi API auth/me:', err);
+    return {
+      ok: false,
+      message: 'Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra server.',
+    };
+  }
+}
+
+export { signOutAdmin };
 
 export interface Ingredient {
   id: number;
@@ -204,7 +214,7 @@ export interface ReportItem {
 export async function fetchUnverifiedIngredients(token?: string): Promise<Ingredient[]> {
   try {
     const res = await fetch(`${API_BASE}/ingredients/unverified`, {
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh sách nguyên liệu chờ duyệt`);
     const json = await res.json();
@@ -220,7 +230,7 @@ export async function verifyIngredient(id: number, token?: string): Promise<bool
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}/verify`, {
       method: 'PATCH',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify({}),
     });
     return res.ok;
@@ -235,7 +245,7 @@ export async function fetchStandardIngredients(sort?: string): Promise<Ingredien
     const params = new URLSearchParams({ limit: '200', isVerified: 'true' });
     if (sort) params.set('sort', sort);
     const res = await fetch(`${API_BASE}/ingredients?${params.toString()}`, {
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải từ điển nguyên liệu`);
     const json = await res.json();
@@ -250,7 +260,7 @@ export async function fetchStandardIngredients(sort?: string): Promise<Ingredien
 export async function fetchCategories(): Promise<Category[]> {
   try {
     const res = await fetch(`${API_BASE}/categories`, {
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh mục`);
     const json = await res.json();
@@ -267,7 +277,7 @@ export async function fetchRecipes(sort?: string, token?: string): Promise<Recip
     const params = new URLSearchParams({ limit: '50', status: 'ALL', useDefaultFilter: 'false' });
     if (sort) params.set('sortBy', sort);
     const res = await fetch(`${API_BASE}/recipes?${params.toString()}`, {
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải công thức`);
     const json = await res.json();
@@ -283,7 +293,7 @@ export async function fetchAdminReports(token?: string, status?: string): Promis
     const params = new URLSearchParams({ limit: '100' });
     if (status) params.set('status', status);
     const res = await fetch(`${API_BASE}/reports/admin?${params.toString()}`, {
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải danh sách báo cáo`);
     const json = await res.json();
@@ -307,7 +317,7 @@ export async function resolveAdminReport(
   try {
     const res = await fetch(`${API_BASE}/reports/admin/${reportId}/resolve`, {
       method: 'PATCH',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     return res.ok;
@@ -320,7 +330,7 @@ export async function resolveAdminReport(
 export async function fetchDietaryRegimes(): Promise<DietaryRegime[]> {
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes`, {
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Không thể tải chế độ ăn`);
     const json = await res.json();
@@ -339,7 +349,7 @@ export async function createCategoryApi(
   try {
     const res = await fetch(`${API_BASE}/categories`, {
       method: 'POST',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -358,7 +368,7 @@ export async function updateCategoryApi(
   try {
     const res = await fetch(`${API_BASE}/categories/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -373,7 +383,7 @@ export async function deleteCategoryApi(id: number, token?: string): Promise<boo
   try {
     const res = await fetch(`${API_BASE}/categories/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     return res.ok;
   } catch {
@@ -388,7 +398,7 @@ export async function createDietaryRegimeApi(
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes`, {
       method: 'POST',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -407,7 +417,7 @@ export async function updateDietaryRegimeApi(
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -422,7 +432,7 @@ export async function deleteDietaryRegimeApi(id: number, token?: string): Promis
   try {
     const res = await fetch(`${API_BASE}/dietary-regimes/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     return res.ok;
   } catch {
@@ -437,7 +447,7 @@ export async function createIngredientApi(
   try {
     const res = await fetch(`${API_BASE}/ingredients`, {
       method: 'POST',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -456,7 +466,7 @@ export async function updateIngredientApi(
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;
@@ -471,7 +481,7 @@ export async function deleteIngredientApi(id: number, token?: string): Promise<b
   try {
     const res = await fetch(`${API_BASE}/ingredients/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     return res.ok;
   } catch {
@@ -483,7 +493,7 @@ export async function updateRecipeStatusApi(id: string, status: string, token?: 
   try {
     const res = await fetch(`${API_BASE}/recipes/${id}/status`, {
       method: 'PATCH',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify({ status }),
     });
     return res.ok;
@@ -496,7 +506,7 @@ export async function deleteRecipeApi(id: string, token?: string): Promise<boole
   try {
     const res = await fetch(`${API_BASE}/recipes/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
     });
     return res.ok;
   } catch {
@@ -537,7 +547,7 @@ export async function uploadImageApi(file: File, token?: string): Promise<string
 
     const res = await fetch(`${API_BASE}/upload/image`, {
       method: 'POST',
-      headers: getAuthHeaders(token, false),
+      headers: await getAuthHeaders(token, false),
       body: formData,
     });
     if (!res.ok) return null;
@@ -553,7 +563,7 @@ export async function createRecipeApi(data: CreateRecipeInput, token?: string): 
   try {
     const res = await fetch(`${API_BASE}/recipes`, {
       method: 'POST',
-      headers: getAuthHeaders(token),
+      headers: await getAuthHeaders(token),
       body: JSON.stringify(data),
     });
     if (!res.ok) return null;

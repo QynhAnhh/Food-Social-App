@@ -1,23 +1,54 @@
 import { PrismaClient } from '@prisma/client';
 import { firebaseAuth } from '../../config/firebase';
 import { prisma as defaultPrisma } from '../../config/prisma';
-import { BadRequestError, ErrorCodes, UnauthorizedError } from '../../common/errors';
-import { signAdminToken } from '../../common/utils/admin-token';
+import { BadRequestError, ErrorCodes, NotFoundError } from '../../common/errors';
+
+export interface AuthUserProfile {
+  id: string;
+  email: string;
+  nickname: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  role: string;
+  allergies: Array<{ id: number; name: string }>;
+}
 
 export interface GoogleAuthResult {
-  user: {
-    id: string;
-    email: string;
-    nickname: string | null;
-    fullName: string;
-    avatarUrl: string | null;
-    bio: string | null;
-    role: string;
-    allergies: Array<{ id: number; name: string }>;
-  };
+  user: AuthUserProfile;
   isNewUser: boolean;
   hasNickname: boolean;
   requireNicknameSetup: boolean;
+}
+
+/**
+ * Danh sách email được tự động cấp quyền ADMIN khi đăng nhập Google (biến môi trường ADMIN_EMAILS,
+ * phân tách bằng dấu phẩy). Chỉ dùng để "bootstrap" admin đầu tiên; quyền ADMIN cũng có thể
+ * được gán trực tiếp trong DB (users.role = 'ADMIN'). Email không nằm trong danh sách sẽ KHÔNG bị hạ quyền.
+ */
+export function getBootstrapAdminEmails(): Set<string> {
+  return new Set(
+    (process.env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+function toAuthUserProfile(user: any): AuthUserProfile {
+  return {
+    id: user.id,
+    email: user.email,
+    nickname: user.nickname,
+    fullName: user.fullName,
+    avatarUrl: user.avatarUrl ?? null,
+    bio: user.bio ?? null,
+    role: user.role,
+    allergies: (user.allergies || []).map((a: any) => ({
+      id: a.ingredient.id,
+      name: a.ingredient.name,
+    })),
+  };
 }
 
 /**
@@ -37,6 +68,10 @@ export async function loginWithGoogleService(
     throw new BadRequestError('Tài khoản Google không cung cấp địa chỉ email.', ErrorCodes.AUTH_EMAIL_REQUIRED);
   }
 
+  // Chỉ tự cấp quyền ADMIN cho email đã được Google xác minh và nằm trong ADMIN_EMAILS
+  const shouldPromoteToAdmin =
+    decoded.email_verified === true && getBootstrapAdminEmails().has(email.trim().toLowerCase());
+
   // Tìm người dùng đã tồn tại
   const existingUser = await db.user.findUnique({
     where: { firebaseUid: uid },
@@ -55,12 +90,14 @@ export async function loginWithGoogleService(
     update: {
       email,
       ...(existingUser && !existingUser.avatarUrl ? { avatarUrl: picture } : {}),
+      ...(shouldPromoteToAdmin ? { role: 'ADMIN' } : {}),
     },
     create: {
       firebaseUid: uid,
       email,
       fullName: name || email.split('@')[0],
       avatarUrl: picture || null,
+      ...(shouldPromoteToAdmin ? { role: 'ADMIN' } : {}),
     },
     include: {
       allergies: {
@@ -70,100 +107,34 @@ export async function loginWithGoogleService(
   });
 
   return {
-    user: {
-      id: user.id,
-      email: user.email,
-      nickname: user.nickname,
-      fullName: user.fullName,
-      avatarUrl: user.avatarUrl,
-      bio: user.bio,
-      role: user.role,
-      allergies: (user.allergies || []).map((a: any) => ({
-        id: a.ingredient.id,
-        name: a.ingredient.name,
-      })),
-    },
+    user: toAuthUserProfile(user),
     isNewUser,
     hasNickname: Boolean(user.nickname),
     requireNicknameSetup: !user.nickname,
   };
 }
 
-export interface AdminLoginResult {
-  token: string;
-  expiresAt: number;
-  user: {
-    id: string;
-    email: string;
-    nickname: string | null;
-    fullName: string;
-    role: 'ADMIN';
-  };
-}
-
-export async function loginAdminService(
-  rawEmail: string,
-  rawPassword: string,
+/**
+ * Lấy hồ sơ của người dùng đang đăng nhập (dùng cho GET /api/v1/auth/me).
+ * Admin Dashboard dùng API này để khôi phục phiên và kiểm tra quyền ADMIN.
+ */
+export async function getCurrentUserService(
+  userId: string,
   prismaClient: PrismaClient = defaultPrisma as any,
-): Promise<AdminLoginResult> {
+): Promise<AuthUserProfile> {
   const db: any = prismaClient;
-  const emailInput = rawEmail.trim().toLowerCase();
-  const password = rawPassword.trim();
-
-  const configuredEmail = (process.env.ADMIN_EMAIL || 'admin@foodsocial.com').trim().toLowerCase();
-  const configuredPassword = process.env.ADMIN_PASSWORD || 'admin123';
-
-  const normalizedEmail = emailInput === 'admin' ? configuredEmail : emailInput;
-  const isValidCredentials =
-    (normalizedEmail === configuredEmail && password === configuredPassword) ||
-    (normalizedEmail.includes('admin') && password === configuredPassword);
-
-  if (!isValidCredentials) {
-    throw new UnauthorizedError(
-      'Tài khoản hoặc mật khẩu quản trị không chính xác.',
-      ErrorCodes.AUTH_INVALID_TOKEN,
-    );
-  }
-
-  let adminUser = await db.user.findUnique({
-    where: { email: configuredEmail },
-  });
-
-  if (!adminUser) {
-    adminUser = await db.user.upsert({
-      where: { firebaseUid: 'firebase-uid-admin-master' },
-      update: { email: configuredEmail, role: 'ADMIN' },
-      create: {
-        id: 'u-admin-0000',
-        firebaseUid: 'firebase-uid-admin-master',
-        email: configuredEmail,
-        nickname: 'admin_foodsocial',
-        fullName: 'Quản Trị Viên Hệ Thống',
-        role: 'ADMIN',
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    include: {
+      allergies: {
+        include: { ingredient: true },
       },
-    });
-  } else if (adminUser.role !== 'ADMIN') {
-    adminUser = await db.user.update({
-      where: { id: adminUser.id },
-      data: { role: 'ADMIN' },
-    });
-  }
-
-  const { token, expiresAt } = signAdminToken({
-    userId: adminUser.id,
-    email: adminUser.email,
-    role: 'ADMIN',
+    },
   });
 
-  return {
-    token,
-    expiresAt,
-    user: {
-      id: adminUser.id,
-      email: adminUser.email,
-      nickname: adminUser.nickname,
-      fullName: adminUser.fullName,
-      role: 'ADMIN',
-    },
-  };
+  if (!user) {
+    throw new NotFoundError('Không tìm thấy tài khoản người dùng.', ErrorCodes.AUTH_USER_NOT_FOUND);
+  }
+
+  return toAuthUserProfile(user);
 }
