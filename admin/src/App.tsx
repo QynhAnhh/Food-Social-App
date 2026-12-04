@@ -2798,7 +2798,17 @@ export default function App() {
                         {/* Lý do và mô tả */}
                         <div className="bg-[#FEF2F2] border border-[#FEE2E2] rounded-lg p-3 text-xs space-y-1">
                           <div className="font-bold text-[#991B1B]">
-                            Lý do: <span className="font-medium text-[#B91C1C]">{rep.reason}</span>
+                            Lý do:{' '}
+                            <span className="font-medium text-[#B91C1C]">
+                              {({
+                                INAPPROPRIATE_CONTENT: 'Nội dung không phù hợp',
+                                SPAM: 'Spam / Quảng cáo',
+                                HARASSMENT: 'Quấy rối / Ngôn từ xúc phạm',
+                                FALSE_INFORMATION: 'Thông tin sai lệch',
+                                COPYRIGHT: 'Vi phạm bản quyền',
+                                OTHER: 'Lý do khác',
+                              } as Record<string, string>)[rep.reason] || rep.reason}
+                            </span>
                           </div>
                           {rep.details && (
                             <div className="text-[#7F1D1D]">
