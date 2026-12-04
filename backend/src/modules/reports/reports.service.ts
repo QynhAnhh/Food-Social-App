@@ -155,55 +155,66 @@ export async function getReportsService(query: GetReportsQuery) {
   const skip = (page - 1) * limit;
 
   const where: any = {};
-  if (query.status) {
-    where.status = query.status;
-  }
   if (query.type) {
     where.type = query.type;
   }
 
-  const [totalItems, reports] = await Promise.all([
-    prisma.report.count({ where }),
-    prisma.report.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        reporter: {
-          select: {
-            id: true,
-            fullName: true,
-            nickname: true,
-            avatarUrl: true,
-            email: true,
-          },
+  const allReports = await prisma.report.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: {
+      reporter: {
+        select: {
+          id: true,
+          fullName: true,
+          nickname: true,
+          avatarUrl: true,
+          email: true,
         },
-        recipe: {
-          select: {
-            id: true,
-            title: true,
-            thumbnailUrl: true,
-            status: true,
-            author: {
-              select: { id: true, fullName: true, nickname: true },
-            },
-          },
-        },
-        comment: {
-          select: {
-            id: true,
-            content: true,
-            imageUrls: true,
-            recipeId: true,
-            user: {
-              select: { id: true, fullName: true, nickname: true },
-            },
+      },
+      recipe: {
+        select: {
+          id: true,
+          title: true,
+          thumbnailUrl: true,
+          status: true,
+          author: {
+            select: { id: true, fullName: true, nickname: true },
           },
         },
       },
-    }),
-  ]);
+      comment: {
+        select: {
+          id: true,
+          content: true,
+          imageUrls: true,
+          recipeId: true,
+          user: {
+            select: { id: true, fullName: true, nickname: true },
+          },
+        },
+      },
+    },
+  });
+
+  // Nếu 1 người dùng báo cáo nhiều lần cùng 1 công thức hoặc bình luận, chỉ giữ lại lần báo cáo cuối cùng
+  const seenKeys = new Set<string>();
+  const latestReports = allReports.filter((rep) => {
+    const targetId = rep.type === ReportType.RECIPE ? rep.recipeId : rep.commentId;
+    const dedupKey = rep.reporterId && targetId ? `${rep.reporterId}:${rep.type}:${targetId}` : rep.id;
+    if (seenKeys.has(dedupKey)) {
+      return false;
+    }
+    seenKeys.add(dedupKey);
+    return true;
+  });
+
+  const filteredReports = query.status
+    ? latestReports.filter((rep) => rep.status === query.status)
+    : latestReports;
+
+  const totalItems = filteredReports.length;
+  const reports = filteredReports.slice(skip, skip + limit);
 
   return {
     items: reports,

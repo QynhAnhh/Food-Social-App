@@ -215,6 +215,55 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
       expect(res.body.errorCode).toBe(ErrorCodes.VALIDATION_ERROR);
     });
 
+    it('10c. GET /api/v1/reports/admin - Chỉ giữ lại báo cáo mới nhất nếu 1 người báo cáo nhiều lần cùng 1 mục tiêu', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'admin-1',
+        firebaseUid: 'firebase-uid-123',
+        email: 'admin@cookmate.vn',
+        nickname: 'admin',
+        fullName: 'Admin',
+        role: 'ADMIN',
+      });
+      prismaMock.report.findMany.mockResolvedValueOnce([
+        {
+          id: 'report-latest',
+          reporterId: currentUserId,
+          type: 'COMMENT',
+          commentId,
+          status: 'PENDING',
+          reason: 'HARASSMENT',
+          createdAt: new Date('2026-12-05T00:20:00Z'),
+        },
+        {
+          id: 'report-older',
+          reporterId: currentUserId,
+          type: 'COMMENT',
+          commentId,
+          status: 'DISMISSED',
+          reason: 'SPAM',
+          createdAt: new Date('2026-12-05T00:10:00Z'),
+        },
+        {
+          id: 'report-other-user',
+          reporterId: otherUserId,
+          type: 'COMMENT',
+          commentId,
+          status: 'PENDING',
+          reason: 'INAPPROPRIATE_CONTENT',
+          createdAt: new Date('2026-12-05T00:15:00Z'),
+        },
+      ]);
+
+      const res = await request(app)
+        .get('/api/v1/reports/admin')
+        .set(AUTH_HEADER);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.items).toHaveLength(2);
+      expect(res.body.data.items.map((r: any) => r.id)).toEqual(['report-latest', 'report-other-user']);
+      expect(res.body.data.pagination.totalItems).toBe(2);
+    });
+
     it('11. PATCH /api/v1/reports/admin/:reportId/resolve - ADMIN duyệt báo cáo và ẩn công thức (HIDE_RECIPE)', async () => {
       prismaMock.user.findUnique.mockResolvedValueOnce({
         id: 'admin-1',
