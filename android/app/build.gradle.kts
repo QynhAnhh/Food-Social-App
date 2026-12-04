@@ -18,7 +18,7 @@ val localProps = Properties().apply {
 // URL Backend chính thức trên Render (có thể override qua -PCOOKMATE_API_BASE_URL=... hoặc android/local.properties khi dev local)
 val apiBaseUrl = (project.findProperty("COOKMATE_API_BASE_URL") as String?)
     ?: localProps.getProperty("COOKMATE_API_BASE_URL")
-    ?: "https://food-social-backend.onrender.com/api/v1"
+    ?: "https://food-social-app-0el2.onrender.com/api/v1"
 
 // URL CookMate AI (FastAPI, ai/). Override qua -PCOOKMATE_AI_BASE_URL=... hoặc android/local.properties.
 // - Debug mặc định: AI chạy local trên máy dev (emulator truy cập qua 10.0.2.2)
@@ -46,11 +46,33 @@ android {
         buildConfigField("String", "AI_BASE_URL", "\"$aiReleaseBaseUrl\"")
     }
 
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.exists()) {
+            keystorePropsFile.inputStream().use { load(it) }
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val storeFilePath = keystoreProps.getProperty("storeFile")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField("String", "AI_BASE_URL", "\"$aiDebugBaseUrl\"")
         }
         release {
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -76,6 +98,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation("androidx.fragment:fragment:1.8.5")
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.navigation.compose)
 
