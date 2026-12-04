@@ -29,12 +29,12 @@ import {
   Clock,
   ArrowLeft,
   ArrowRight,
-  Lock,
-  Mail,
   LogOut
 } from 'lucide-react';
 import { 
-  adminLoginApi,
+  adminGoogleLoginApi,
+  fetchAdminSessionApi,
+  signOutAdmin,
   fetchUnverifiedIngredients, 
   verifyIngredient, 
   fetchStandardIngredients, 
@@ -60,6 +60,7 @@ import {
   RecipeItem,
   ReportItem,
 } from './services/api';
+import { isFirebaseConfigured, subscribeAuthState } from './services/firebase';
 
 // Bảng chuyển đổi tên nhóm nguyên liệu sang tiếng Việt chuẩn
 const CATEGORY_NAMES_VI: Record<string, string> = {
@@ -270,7 +271,6 @@ interface AdminUser {
   email: string;
   fullName: string;
   role: 'ADMIN';
-  token: string;
   loginAt: number;
   expiresAt: number;
 }
@@ -283,7 +283,6 @@ const getStoredAdminAuth = (): AdminUser | null => {
     if (
       !parsed ||
       !parsed.email ||
-      !parsed.token ||
       typeof parsed.expiresAt !== 'number' ||
       Date.now() >= parsed.expiresAt
     ) {
@@ -298,13 +297,11 @@ const getStoredAdminAuth = (): AdminUser | null => {
 };
 
 export default function App() {
-  // Trạng thái xác thực Admin & Route Guard (mỗi phiên có hiệu lực 24 giờ)
-  const [currentUser, setCurrentUser] = useState<AdminUser | null>(getStoredAdminAuth);
+  // Trạng thái xác thực Admin & Route Guard (đăng nhập Google, mỗi phiên có hiệu lực tối đa 24 giờ)
+  const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
 
-  // Form đăng nhập Admin
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  // Trạng thái đăng nhập Google
   const [loginError, setLoginError] = useState('');
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
 
@@ -479,12 +476,61 @@ export default function App() {
     }
   };
 
+  // Xoá phiên Admin (localStorage + Firebase) và quay về trang đăng nhập
+  const clearAdminSession = (message?: string) => {
+    localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
+    setCurrentUser(null);
+    if (message) setLoginError(message);
+    if (window.location.pathname !== '/login') {
+      window.history.replaceState(null, '', '/login');
+    }
+    void signOutAdmin().catch(() => undefined);
+  };
+
+  // Đang trong luồng đăng nhập popup: bỏ qua sự kiện onAuthStateChanged để tránh đăng xuất nhầm
+  const loginInProgressRef = useRef(false);
+
+  // Khôi phục phiên khi tải lại trang: Firebase giữ đăng nhập Google,
+  // backend xác minh lại role ADMIN qua GET /auth/me, phiên tối đa 24 giờ kể từ lúc đăng nhập.
+  useEffect(() => {
+    const unsubscribe = subscribeAuthState(async (firebaseUser) => {
+      if (loginInProgressRef.current) return;
+
+      if (!firebaseUser) {
+        localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
+        setCurrentUser(null);
+        setIsCheckingSession(false);
+        return;
+      }
+
+      const stored = getStoredAdminAuth();
+      if (!stored || stored.email.toLowerCase() !== (firebaseUser.email || '').toLowerCase()) {
+        clearAdminSession(stored ? undefined : 'Phiên đăng nhập 24 giờ đã hết hạn. Vui lòng đăng nhập lại.');
+        setIsCheckingSession(false);
+        return;
+      }
+
+      const result = await fetchAdminSessionApi();
+      if (result.ok) {
+        setCurrentUser({ ...stored, id: result.data.id, fullName: result.data.fullName });
+      } else {
+        clearAdminSession(result.message);
+      }
+      setIsCheckingSession(false);
+    });
+    return unsubscribe;
+  }, []);
+
   // Kiểm tra phiên đăng nhập 24h và bảo vệ đường dẫn Dashboard (chặn vào thẳng nếu chưa đăng nhập)
   useEffect(() => {
     const verifySession = () => {
+      if (loginInProgressRef.current) return;
       const session = getStoredAdminAuth();
       if (!session) {
-        setCurrentUser(null);
+        setCurrentUser((prev) => {
+          if (prev) void signOutAdmin().catch(() => undefined);
+          return null;
+        });
         if (window.location.pathname !== '/login') {
           window.history.replaceState(null, '', '/login');
         }
@@ -511,10 +557,7 @@ export default function App() {
 
     const remainingMs = currentUser.expiresAt - Date.now();
     if (remainingMs <= 0) {
-      localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
-      setCurrentUser(null);
-      setLoginError('Phiên đăng nhập 24 giờ đã hết hạn. Vui lòng đăng nhập lại.');
-      window.history.replaceState(null, '', '/login');
+      clearAdminSession('Phiên đăng nhập 24 giờ đã hết hạn. Vui lòng đăng nhập lại.');
       return;
     }
 
@@ -524,41 +567,28 @@ export default function App() {
     loadData();
 
     const expiryTimer = window.setTimeout(() => {
-      localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
-      setCurrentUser(null);
-      setLoginError('Phiên đăng nhập 24 giờ đã hết hạn. Vui lòng đăng nhập lại.');
-      window.history.replaceState(null, '', '/login');
+      clearAdminSession('Phiên đăng nhập 24 giờ đã hết hạn. Vui lòng đăng nhập lại.');
     }, remainingMs);
 
     return () => window.clearTimeout(expiryTimer);
   }, [currentUser]);
 
-  // Xử lý Đăng nhập Admin qua Backend API
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Xử lý Đăng nhập Admin bằng tài khoản Google (Firebase Auth)
+  const handleGoogleLogin = async () => {
     setLoginError('');
-
-    const email = loginEmail.trim().toLowerCase();
-    const password = loginPassword.trim();
-
-    if (!email || !password) {
-      setLoginError('Vui lòng nhập đầy đủ Email và Mật khẩu.');
-      return;
-    }
-
     setIsSubmittingLogin(true);
+    loginInProgressRef.current = true;
     try {
-      const result = await adminLoginApi(email, password);
+      const result = await adminGoogleLoginApi();
       if (result.ok) {
         const now = Date.now();
         const user: AdminUser = {
-          id: result.data.user.id,
-          email: result.data.user.email,
-          fullName: result.data.user.fullName,
+          id: result.data.id,
+          email: result.data.email,
+          fullName: result.data.fullName,
           role: 'ADMIN',
-          token: result.data.token,
           loginAt: now,
-          expiresAt: result.data.expiresAt || now + SESSION_DURATION_MS,
+          expiresAt: now + SESSION_DURATION_MS,
         };
         localStorage.setItem(ADMIN_AUTH_STORAGE_KEY, JSON.stringify(user));
         setCurrentUser(user);
@@ -567,6 +597,7 @@ export default function App() {
         setLoginError(result.message);
       }
     } finally {
+      loginInProgressRef.current = false;
       setIsSubmittingLogin(false);
     }
   };
@@ -574,9 +605,7 @@ export default function App() {
   // Xử lý Đăng xuất Admin
   const handleLogout = () => {
     if (!window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi trang Quản trị?')) return;
-    localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
-    setCurrentUser(null);
-    window.history.replaceState(null, '', '/login');
+    clearAdminSession();
   };
 
   // ================= XỬ LÝ DUYỆT NGUYÊN LIỆU MỚI =================
@@ -1184,8 +1213,8 @@ export default function App() {
             <p className="text-xs text-[#94A3B8]">Cổng xác thực Quản trị viên hệ thống</p>
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleLogin} className="space-y-4 text-xs">
+          {/* Đăng nhập Google */}
+          <div className="space-y-4 text-xs">
             {loginError && (
               <div className="p-3 rounded-xl bg-[#FEF2F2]/10 border border-[#EF4444]/40 text-[#FCA5A5] flex items-start gap-2.5 animate-in fade-in">
                 <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
@@ -1193,66 +1222,44 @@ export default function App() {
               </div>
             )}
 
-            <div>
-              <label className="font-bold text-[#94A3B8] block mb-1.5">
-                Tài khoản / Email Quản trị <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="admin@foodsocial.com"
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-[#090D16] border border-[#334155] rounded-xl text-white placeholder-[#64748B] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 outline-none transition-all font-medium"
-                />
+            {!isFirebaseConfigured && (
+              <div className="p-3 rounded-xl bg-[#FEF3C7]/10 border border-[#F59E0B]/40 text-[#FCD34D] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                <span className="leading-relaxed">
+                  Chưa cấu hình Firebase Web App. Thêm VITE_FIREBASE_API_KEY và VITE_FIREBASE_APP_ID vào admin/.env rồi khởi động lại.
+                </span>
               </div>
-            </div>
-
-            <div>
-              <label className="font-bold text-[#94A3B8] block mb-1.5">
-                Mật khẩu Quản trị <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-2.5 bg-[#090D16] border border-[#334155] rounded-xl text-white placeholder-[#64748B] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 outline-none transition-all font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-2.5 text-[#64748B] hover:text-white p-0.5"
-                  title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+            )}
 
             <button
-              type="submit"
-              disabled={isSubmittingLogin}
-              className="w-full py-3 bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] hover:from-[#1E40AF] hover:to-[#1D4ED8] text-white font-bold text-xs rounded-xl transition-all shadow-lg shadow-[#1E3A8A]/30 flex items-center justify-center gap-2 disabled:opacity-50"
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={isSubmittingLogin || isCheckingSession || !isFirebaseConfigured}
+              className="w-full py-3 bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-bold text-xs rounded-xl transition-all shadow-lg shadow-black/20 flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmittingLogin ? (
+              {isSubmittingLogin || isCheckingSession ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Đang xác thực hệ thống...</span>
+                  <span>{isCheckingSession ? 'Đang kiểm tra phiên đăng nhập...' : 'Đang xác thực với Google...'}</span>
                 </>
               ) : (
                 <>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Đăng nhập vào Dashboard</span>
+                  <svg className="w-4 h-4" viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+                  </svg>
+                  <span>Đăng nhập bằng Google</span>
                 </>
               )}
             </button>
-          </form>
+
+            <p className="flex items-start gap-2 text-[11px] leading-relaxed text-[#64748B]">
+              <ShieldCheck className="w-4 h-4 text-[#3B82F6] shrink-0" />
+              <span>Chỉ tài khoản Google có quyền Quản trị viên (ADMIN) mới truy cập được Dashboard. Phiên đăng nhập có hiệu lực tối đa 24 giờ.</span>
+            </p>
+          </div>
 
           {/* Footer note */}
           <div className="pt-2 border-t border-[#1E293B] text-center text-[10px] text-[#64748B]">
@@ -1345,7 +1352,7 @@ export default function App() {
               Hạ tầng Firebase
             </div>
             <a 
-              href="https://console.firebase.google.com" 
+              href="https://console.firebase.google.com/project/food-social-app-e4c50/overview" 
               target="_blank" 
               rel="noreferrer"
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#94A3B8] hover:bg-[#131A29] hover:text-white transition-colors"

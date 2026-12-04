@@ -30,6 +30,32 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+
+  # Admin Dashboard (React + Vite) — Static Site, không bị sleep như Web Service gói Free
+  - type: web
+    name: food-social-admin
+    runtime: static
+    rootDir: admin
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      # SPA: F5 ở /login, /dashboard... vẫn trả về index.html
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://food-social-backend.onrender.com/api/v1
+      - key: VITE_FIREBASE_PROJECT_ID
+        value: food-social-app-e4c50
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        value: food-social-app-e4c50.firebaseapp.com
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false
 
 databases:
   - name: food-social-db

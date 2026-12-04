@@ -2,7 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import { firebaseAuth } from '../../config/firebase';
 import { prisma } from '../../config/prisma';
 import { ErrorCodes } from '../errors/error-codes';
-import { verifyAdminToken } from '../utils/admin-token';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -30,38 +29,6 @@ export const authenticate = async (
     }
 
     const token = authHeader.split(' ')[1];
-
-    if (token.startsWith('admin.')) {
-      const adminPayload = verifyAdminToken(token);
-      if (!adminPayload) {
-        return res.status(401).json({
-          success: false,
-          errorCode: ErrorCodes.AUTH_INVALID_TOKEN,
-          message: 'Phiên đăng nhập quản trị không hợp lệ hoặc đã hết hạn.',
-        });
-      }
-
-      const adminUser = await prisma.user.findUnique({
-        where: { id: adminPayload.userId },
-      });
-
-      if (!adminUser || adminUser.role !== 'ADMIN') {
-        return res.status(403).json({
-          success: false,
-          errorCode: ErrorCodes.FORBIDDEN_RESOURCE,
-          message: 'Tài khoản không có quyền quản trị viên.',
-        });
-      }
-
-      req.user = {
-        id: adminUser.id,
-        firebaseUid: adminUser.firebaseUid,
-        email: adminUser.email,
-        nickname: adminUser.nickname,
-        role: adminUser.role,
-      };
-      return next();
-    }
 
     const decodedToken = await firebaseAuth.verifyIdToken(token);
 
@@ -106,25 +73,6 @@ export const optionalAuthenticate = async (
     }
 
     const token = authHeader.split(' ')[1];
-
-    if (token.startsWith('admin.')) {
-      const adminPayload = verifyAdminToken(token);
-      if (adminPayload) {
-        const adminUser = await prisma.user.findUnique({
-          where: { id: adminPayload.userId },
-        });
-        if (adminUser && adminUser.role === 'ADMIN') {
-          req.user = {
-            id: adminUser.id,
-            firebaseUid: adminUser.firebaseUid,
-            email: adminUser.email,
-            nickname: adminUser.nickname,
-            role: adminUser.role,
-          };
-        }
-      }
-      return next();
-    }
 
     const decodedToken = await firebaseAuth.verifyIdToken(token);
 
