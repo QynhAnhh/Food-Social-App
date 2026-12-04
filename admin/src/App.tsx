@@ -1352,7 +1352,7 @@ export default function App() {
               Hạ tầng Firebase
             </div>
             <a 
-              href="https://console.firebase.google.com" 
+              href="https://console.firebase.google.com/project/food-social-app-e4c50/overview" 
               target="_blank" 
               rel="noreferrer"
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#94A3B8] hover:bg-[#131A29] hover:text-white transition-colors"
