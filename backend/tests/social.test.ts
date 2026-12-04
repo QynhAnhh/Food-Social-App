@@ -1,6 +1,12 @@
 import request from 'supertest';
 import { app } from '../src/app';
-import { prismaMock, firebaseAuthMock, uploadImageMock } from './setup';
+import {
+  prismaMock,
+  firebaseAuthMock,
+  uploadImageMock,
+  deleteImageByUrlMock,
+  getTestCloudName,
+} from './setup';
 import { ErrorCodes } from '../src/common/errors';
 
 describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FSA-32)', () => {
@@ -146,6 +152,7 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
         id: recipeId,
         title: 'Phở bò tái lăn',
         authorId: chefId,
+        status: 'PUBLISHED',
       });
 
       const mockSavedRating = {
@@ -237,6 +244,37 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
       expect(res.body.success).toBe(true);
       expect(res.body.data.averageRating).toBe(4.5);
     });
+
+    it('8b. POST /api/v1/social/recipes/:recipeId/ratings - Chặn đánh giá công thức chưa PUBLISHED (404) và chặn tự đánh giá (400)', async () => {
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        title: 'Bản nháp',
+        authorId: chefId,
+        status: 'DRAFT',
+      });
+
+      const draftRes = await request(app)
+        .post(`/api/v1/social/recipes/${recipeId}/ratings`)
+        .set('Authorization', token)
+        .send({ rating: 5 });
+
+      expect(draftRes.status).toBe(404);
+      expect(draftRes.body.errorCode).toBe(ErrorCodes.RECIPE_NOT_FOUND);
+
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        title: 'Món của tôi',
+        authorId: currentUserId,
+        status: 'PUBLISHED',
+      });
+
+      const selfRes = await request(app)
+        .post(`/api/v1/social/recipes/${recipeId}/ratings`)
+        .set('Authorization', token)
+        .send({ rating: 5 });
+
+      expect(selfRes.status).toBe(400);
+    });
   });
 
   // ==================== 3. FOLLOW & UNFOLLOW ====================
@@ -327,11 +365,19 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
   // ==================== 4. COMMENTS (MULTI-IMAGE & EDIT/DELETE) ====================
   describe('Recipe Comments APIs (Multi-image up to 3 & Edit/Delete)', () => {
     it('14. GET /api/v1/social/recipes/:recipeId/comments - Lấy danh sách bình luận kèm lọc hasImage', async () => {
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        authorId: chefId,
+        status: 'PUBLISHED',
+      });
       (prismaMock.recipeComment.findMany as jest.Mock).mockResolvedValue([
         {
           id: cooksnapId,
           recipeId,
-          imageUrls: ['https://example.com/cooksnap1.jpg', 'https://example.com/cooksnap2.jpg'],
+          imageUrls: [
+            `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/${recipeId}/1.jpg`,
+            `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/${recipeId}/2.jpg`,
+          ],
           content: 'Thành phẩm thơm ngon!',
           createdAt: new Date(),
           user: {
@@ -357,18 +403,48 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
       );
     });
 
+    it('14b. GET /api/v1/social/recipes/:recipeId/comments - Chặn người lạ xem bình luận của công thức DRAFT/HIDDEN (404), cho phép tác giả', async () => {
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        authorId: chefId,
+        status: 'DRAFT',
+      });
+
+      const guestRes = await request(app).get(`/api/v1/social/recipes/${recipeId}/comments`);
+      expect(guestRes.status).toBe(404);
+      expect(guestRes.body.errorCode).toBe(ErrorCodes.RECIPE_NOT_FOUND);
+
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        authorId: currentUserId,
+        status: 'DRAFT',
+      });
+      (prismaMock.recipeComment.findMany as jest.Mock).mockResolvedValueOnce([]);
+      (prismaMock.recipeComment.count as jest.Mock).mockResolvedValueOnce(0);
+
+      const authorRes = await request(app)
+        .get(`/api/v1/social/recipes/${recipeId}/comments`)
+        .set('Authorization', token);
+      expect(authorRes.status).toBe(200);
+    });
+
     it('15. POST /api/v1/social/recipes/:recipeId/comments - Đăng bình luận bằng mảng imageUrls (tối đa 3 ảnh)', async () => {
+      const validUrls = [
+        `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/${recipeId}/1.jpg`,
+        `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/${recipeId}/2.jpg`,
+      ];
       (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValue({
         id: recipeId,
         title: 'Phở bò tái lăn',
         authorId: chefId,
+        status: 'PUBLISHED',
       });
 
       (prismaMock.recipeComment.create as jest.Mock).mockResolvedValue({
         id: cooksnapId,
         recipeId,
         userId: currentUserId,
-        imageUrls: ['https://example.com/1.jpg', 'https://example.com/2.jpg'],
+        imageUrls: validUrls,
         content: 'Làm theo công thức ngon tuyệt cú mèo!',
         user: {
           id: currentUserId,
@@ -383,7 +459,7 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
         .post(`/api/v1/social/recipes/${recipeId}/comments`)
         .set('Authorization', token)
         .send({
-          imageUrls: ['https://example.com/1.jpg', 'https://example.com/2.jpg'],
+          imageUrls: validUrls,
           content: 'Làm theo công thức ngon tuyệt cú mèo!',
         });
 
@@ -397,6 +473,7 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
         id: recipeId,
         title: 'Phở bò tái lăn',
         authorId: chefId,
+        status: 'PUBLISHED',
       });
 
       (prismaMock.recipeComment.create as jest.Mock).mockResolvedValue({
@@ -497,11 +574,12 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
     });
 
     it('15f. DELETE /api/v1/social/comments/:commentId - Xóa bình luận thành công', async () => {
+      const ownedUrl = `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/${recipeId}/mock.jpg`;
       (prismaMock.recipeComment.findUnique as jest.Mock).mockResolvedValue({
         id: cooksnapId,
         recipeId,
         userId: currentUserId,
-        imageUrls: ['https://res.cloudinary.com/food-social/image/upload/v1/mock.jpg'],
+        imageUrls: [ownedUrl],
         recipe: { id: recipeId, authorId: chefId },
       });
       (prismaMock.recipeComment.delete as jest.Mock).mockResolvedValue({});
@@ -513,6 +591,67 @@ describe('Social, News Feed, Reviews Trigger & Notifications (Week 4: FSA-31, FS
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+      await new Promise((r) => setImmediate(r));
+      expect(deleteImageByUrlMock).toHaveBeenCalledWith(ownedUrl);
+    });
+
+    it('15g. C1: Chặn URL ảnh không thuộc hệ thống ở POST/PATCH comment và không xóa ảnh đang được công thức/user tham chiếu', async () => {
+      const foreignRes = await request(app)
+        .post(`/api/v1/social/recipes/${recipeId}/comments`)
+        .set('Authorization', token)
+        .send({
+          content: 'Ảnh ngoài',
+          imageUrls: ['https://evil.example.com/steal.jpg'],
+        });
+      expect(foreignRes.status).toBe(400);
+      expect(foreignRes.body.errorCode).toBe(ErrorCodes.INVALID_INPUT);
+
+      const foreignPatchRes = await request(app)
+        .patch(`/api/v1/social/comments/${cooksnapId}`)
+        .set('Authorization', token)
+        .send({
+          imageUrls: ['https://res.cloudinary.com/other-cloud/image/upload/v1/other-folder/pic.jpg'],
+        });
+      expect(foreignPatchRes.status).toBe(400);
+      expect(foreignPatchRes.body.errorCode).toBe(ErrorCodes.INVALID_INPUT);
+
+      // Ảnh thuộc hệ thống nhưng đang là thumbnail của một recipe -> không được gọi deleteImageByUrl
+      const sharedUrl = `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/food-social/recipes/shared.jpg`;
+      (prismaMock.recipeComment.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: cooksnapId,
+        recipeId,
+        userId: currentUserId,
+        imageUrls: [sharedUrl],
+        recipe: { id: recipeId, authorId: chefId },
+      });
+      (prismaMock.recipeComment.delete as jest.Mock).mockResolvedValueOnce({});
+      (prismaMock.recipe.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'other-recipe' });
+
+      const delRes = await request(app)
+        .delete(`/api/v1/social/comments/${cooksnapId}`)
+        .set('Authorization', token);
+
+      expect(delRes.status).toBe(200);
+      // Wait a tick for void async deletion check
+      await new Promise((r) => setImmediate(r));
+      expect(deleteImageByUrlMock).not.toHaveBeenCalledWith(sharedUrl);
+    });
+
+    it('15h. B1: Chặn bình luận trên công thức chưa PUBLISHED (404)', async () => {
+      (prismaMock.recipe.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: recipeId,
+        title: 'Công thức bị ẩn',
+        authorId: chefId,
+        status: 'HIDDEN',
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/social/recipes/${recipeId}/comments`)
+        .set('Authorization', token)
+        .send({ content: 'Bình luận thử' });
+
+      expect(res.status).toBe(404);
+      expect(res.body.errorCode).toBe(ErrorCodes.RECIPE_NOT_FOUND);
     });
   });
 

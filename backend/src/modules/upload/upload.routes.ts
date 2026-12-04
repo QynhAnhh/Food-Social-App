@@ -3,6 +3,7 @@ import multer from 'multer';
 import { uploadImage, isStorageConfigured } from '../../common/services/storage.service';
 import { authenticate } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
+import { strictWriteLimiter } from '../../common/middlewares/rate-limit';
 import { BadRequestError, ErrorCodes } from '../../common/errors';
 
 export const uploadRouter = Router();
@@ -28,6 +29,7 @@ const upload = multer({
  */
 uploadRouter.post(
   '/image',
+  strictWriteLimiter,
   authenticate,
   upload.single('file'),
   asyncHandler(async (req: Request, res: Response) => {
@@ -35,33 +37,26 @@ uploadRouter.post(
       throw new BadRequestError('Vui lòng chọn một tệp hình ảnh để tải lên.', ErrorCodes.INVALID_INPUT);
     }
 
+    if (!isStorageConfigured()) {
+      return res.status(503).json({
+        success: false,
+        errorCode: ErrorCodes.STORAGE_UNAVAILABLE,
+        message: 'Dịch vụ lưu trữ hình ảnh hiện chưa được cấu hình. Vui lòng thử lại sau.',
+      });
+    }
+
     try {
-      if (isStorageConfigured()) {
-        const imageUrl = await uploadImage(req.file.buffer, {
-          folder: 'food-social/recipes',
-        });
+      const imageUrl = await uploadImage(req.file.buffer, {
+        folder: 'food-social/recipes',
+      });
 
-        return res.status(200).json({
-          success: true,
-          message: 'Tải ảnh lên Cloudinary thành công.',
-          data: {
-            url: imageUrl,
-          },
-        });
-      } else {
-        // Fallback Base64 Data URL nếu Cloudinary chưa cấu hình
-        const base64 = req.file.buffer.toString('base64');
-        const mimeType = req.file.mimetype;
-        const dataUrl = `data:${mimeType};base64,${base64}`;
-
-        return res.status(200).json({
-          success: true,
-          message: 'Tải ảnh hoàn tất (Local Data URL).',
-          data: {
-            url: dataUrl,
-          },
-        });
-      }
+      return res.status(200).json({
+        success: true,
+        message: 'Tải ảnh lên Cloudinary thành công.',
+        data: {
+          url: imageUrl,
+        },
+      });
     } catch (err: any) {
       // Nếu lỗi kiểm duyệt nội dung phản cảm
       if (err instanceof BadRequestError) {
@@ -69,17 +64,10 @@ uploadRouter.post(
       }
 
       console.error('Lỗi khi tải ảnh lên Cloudinary:', err);
-      // Fallback Data URL nếu mạng Cloudinary chập chờn
-      const base64 = req.file.buffer.toString('base64');
-      const mimeType = req.file.mimetype;
-      const dataUrl = `data:${mimeType};base64,${base64}`;
-
-      return res.status(200).json({
-        success: true,
-        message: 'Tải ảnh hoàn tất (dự phòng).',
-        data: {
-          url: dataUrl,
-        },
+      return res.status(503).json({
+        success: false,
+        errorCode: ErrorCodes.STORAGE_UNAVAILABLE,
+        message: 'Không thể tải hình ảnh lên hệ thống lưu trữ. Vui lòng thử lại sau.',
       });
     }
   })

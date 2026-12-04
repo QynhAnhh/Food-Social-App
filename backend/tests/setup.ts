@@ -23,6 +23,7 @@ export const prismaMock = {
   recipe: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
@@ -30,6 +31,7 @@ export const prismaMock = {
     count: jest.fn(),
   },
   recipeStep: {
+    findFirst: jest.fn(),
     createMany: jest.fn(),
     deleteMany: jest.fn(),
   },
@@ -45,6 +47,9 @@ export const prismaMock = {
     findMany: jest.fn(),
     findUnique: jest.fn(),
     findFirst: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
   },
   ingredient: {
     findMany: jest.fn(),
@@ -52,11 +57,15 @@ export const prismaMock = {
     findFirst: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    delete: jest.fn(),
     count: jest.fn(),
   },
   dietaryRegime: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
   },
   favoriteRecipe: {
     findUnique: jest.fn(),
@@ -185,6 +194,7 @@ export const prismaMock = {
     findMany: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
     delete: jest.fn(),
     deleteMany: jest.fn(),
     count: jest.fn(),
@@ -227,18 +237,28 @@ export const firebaseBucketMock = {
   })),
 };
 
+export const getTestCloudName = (): string =>
+  process.env.CLOUDINARY_CLOUD_NAME?.trim() || 'food-social';
+
 export const uploadImageMock = jest
   .fn()
-  .mockResolvedValue('https://res.cloudinary.com/food-social/image/upload/v12345/avatars/mock.jpg');
+  .mockImplementation(
+    async () =>
+      `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v12345/avatars/mock.jpg`,
+  );
 export const isStorageConfiguredMock = jest.fn().mockReturnValue(true);
+export const deleteImageByUrlMock = jest.fn().mockResolvedValue(true);
 
-jest.mock('../src/common/services/storage.service', () => ({
-  uploadImage: uploadImageMock,
-  isStorageConfigured: isStorageConfiguredMock,
-  deleteImage: jest.fn().mockResolvedValue(true),
-  deleteImageByUrl: jest.fn().mockResolvedValue(true),
-  extractPublicIdFromUrl: jest.fn().mockReturnValue('mock-public-id'),
-}));
+jest.mock('../src/common/services/storage.service', () => {
+  const actual = jest.requireActual('../src/common/services/storage.service');
+  return {
+    ...actual,
+    uploadImage: uploadImageMock,
+    isStorageConfigured: isStorageConfiguredMock,
+    deleteImage: jest.fn().mockResolvedValue(true),
+    deleteImageByUrl: deleteImageByUrlMock,
+  };
+});
 
 jest.mock('../src/config/prisma', () => ({
   prisma: prismaMock,

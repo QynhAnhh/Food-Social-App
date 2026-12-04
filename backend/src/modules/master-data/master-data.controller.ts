@@ -40,9 +40,36 @@ const verifyIngredientSchema = z.object({
   isAllergenCommon: z.boolean().optional(),
 });
 
+const updateCategorySchema = z.object({
+  name: z.string().trim().min(1, 'Tên danh mục không được để trống.').optional(),
+  slug: z.string().trim().min(1).optional(),
+  iconUrl: z.string().trim().nullable().optional(),
+  isHidden: z.boolean().optional(),
+});
+
+const updateDietaryRegimeSchema = z.object({
+  name: z.string().trim().min(1, 'Tên chế độ ăn không được để trống.').optional(),
+  slug: z.string().trim().min(1).optional(),
+  description: z.string().trim().nullable().optional(),
+  isHidden: z.boolean().optional(),
+});
+
+const updateIngredientSchema = z.object({
+  name: z.string().trim().min(1, 'Tên nguyên liệu không được để trống.').optional(),
+  category: z.string().trim().optional(),
+  standardUnit: z.string().trim().optional(),
+  isAllergenCommon: z.boolean().optional(),
+  imageUrl: z.string().trim().nullable().optional(),
+  isVerified: z.boolean().optional(),
+  isHidden: z.boolean().optional(),
+});
+
+const shouldIncludeHidden = (req: AuthRequest): boolean =>
+  req.user?.role === 'ADMIN' && String(req.query.includeHidden).toLowerCase() === 'true';
+
 // GET /api/v1/categories - lấy toàn bộ danh mục món ăn chuẩn
-export const getCategories = async (_req: Request, res: Response) => {
-  const data = await getCategoriesService();
+export const getCategories = async (req: AuthRequest, res: Response) => {
+  const data = await getCategoriesService({ includeHidden: shouldIncludeHidden(req) });
 
   return res.status(200).json({
     success: true,
@@ -52,8 +79,8 @@ export const getCategories = async (_req: Request, res: Response) => {
 };
 
 // GET /api/v1/dietary-regimes - lấy danh sách các chế độ ăn kiêng tiêu chuẩn
-export const getDietaryRegimes = async (_req: Request, res: Response) => {
-  const data = await getDietaryRegimesService();
+export const getDietaryRegimes = async (req: AuthRequest, res: Response) => {
+  const data = await getDietaryRegimesService({ includeHidden: shouldIncludeHidden(req) });
 
   return res.status(200).json({
     success: true,
@@ -63,7 +90,7 @@ export const getDietaryRegimes = async (_req: Request, res: Response) => {
 };
 
 // GET /api/v1/ingredients - tìm kiếm hoặc tải danh sách nguyên liệu chuẩn từ từ điển
-export const getIngredients = async (req: Request, res: Response) => {
+export const getIngredients = async (req: AuthRequest, res: Response) => {
   const data = await getIngredientsService({
     q: String(req.query.q || req.query.query || '').trim(),
     category: String(req.query.category || req.query.group || '').trim(),
@@ -71,6 +98,7 @@ export const getIngredients = async (req: Request, res: Response) => {
     isVerified: req.query.isVerified as any,
     limit: Number(req.query.limit),
     sort: String(req.query.sort || req.query.sortBy || '').trim(),
+    includeHidden: shouldIncludeHidden(req),
   });
 
   return res.status(200).json({
@@ -185,7 +213,15 @@ export const createCategory = async (req: Request, res: Response) => {
 
 export const updateCategory = async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const data = await updateCategoryService(id, req.body);
+  const parsed = updateCategorySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: parsed.error.errors[0]?.message || 'Dữ liệu danh mục không hợp lệ.',
+    });
+  }
+  const data = await updateCategoryService(id, parsed.data);
   return res.status(200).json({ success: true, message: 'Cập nhật danh mục thành công.', data });
 };
 
@@ -207,7 +243,15 @@ export const createDietaryRegime = async (req: Request, res: Response) => {
 
 export const updateDietaryRegime = async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const data = await updateDietaryRegimeService(id, req.body);
+  const parsed = updateDietaryRegimeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: parsed.error.errors[0]?.message || 'Dữ liệu chế độ ăn không hợp lệ.',
+    });
+  }
+  const data = await updateDietaryRegimeService(id, parsed.data);
   return res.status(200).json({ success: true, message: 'Cập nhật chế độ ăn thành công.', data });
 };
 
@@ -220,7 +264,15 @@ export const deleteDietaryRegime = async (req: Request, res: Response) => {
 // ================= ADMIN CRUD INGREDIENTS =================
 export const updateIngredient = async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const data = await updateIngredientService(id, req.body);
+  const parsed = updateIngredientSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: parsed.error.errors[0]?.message || 'Dữ liệu nguyên liệu không hợp lệ.',
+    });
+  }
+  const data = await updateIngredientService(id, parsed.data);
   return res.status(200).json({ success: true, message: 'Cập nhật nguyên liệu thành công.', data });
 };
 

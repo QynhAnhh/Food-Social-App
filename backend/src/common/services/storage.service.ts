@@ -11,6 +11,8 @@ export interface UploadImageOptions {
   skipModeration?: boolean;
 }
 
+export const OWNED_UPLOAD_FOLDERS = ['food-social/', 'recipe-comments/', 'avatars/'] as const;
+
 export const isStorageConfigured = (): boolean => {
   return isCloudinaryConfigured();
 };
@@ -20,8 +22,52 @@ export const isStorageConfigured = (): boolean => {
  */
 export const extractPublicIdFromUrl = (url?: string | null): string | null => {
   if (!url || !url.includes('cloudinary.com')) return null;
-  const match = url.match(/\/upload\/(?:v\d+\/)?([^\.]+)/);
+  let pathname = url;
+  try {
+    pathname = new URL(url.trim()).pathname;
+  } catch {
+    // Fallback to raw string if not a full URL
+  }
+  const match = pathname.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[^/.]+)?$/);
   return match ? match[1] : null;
+};
+
+/**
+ * Kiểm tra URL ảnh có thuộc tài khoản Cloudinary và thư mục upload hợp lệ của ứng dụng hay không.
+ */
+export const isOwnedUploadUrl = (url?: string | null): boolean => {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.includes('..')) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {
+    return false;
+  }
+
+  const pathSegments = parsed.pathname.split('/').filter(Boolean);
+  // Định dạng chuẩn: /<cloud_name>/<resource_type>/upload/[v123/]<folder>/<public_id>.<ext>
+  if (pathSegments.length < 4) {
+    return false;
+  }
+
+  const configuredCloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  if (configuredCloudName && pathSegments[0] !== configuredCloudName) {
+    return false;
+  }
+
+  const publicId = extractPublicIdFromUrl(parsed.href);
+  if (!publicId || publicId.includes('..')) {
+    return false;
+  }
+
+  return OWNED_UPLOAD_FOLDERS.some((prefix) => publicId.startsWith(prefix));
 };
 
 /**
@@ -88,10 +134,10 @@ export const deleteImage = async (publicId: string): Promise<boolean> => {
 };
 
 /**
- * Xóa ảnh trên Cloudinary trực tiếp từ URL ảnh (tự động trích xuất publicId).
+ * Xóa ảnh trên Cloudinary trực tiếp từ URL ảnh (chỉ cho phép URL thuộc ứng dụng).
  */
 export const deleteImageByUrl = async (url?: string | null): Promise<boolean> => {
-  if (!url) return false;
+  if (!url || !isOwnedUploadUrl(url)) return false;
   const publicId = extractPublicIdFromUrl(url);
   if (!publicId) return false;
   return deleteImage(publicId);

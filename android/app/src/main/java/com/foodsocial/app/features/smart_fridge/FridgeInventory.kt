@@ -27,6 +27,17 @@ internal data class FridgeInventory(
         )
     }
 
+    fun replaceItem(oldId: String, replacement: Ingredient): FridgeInventory {
+        val wasSelected = oldId in selectedIds || replacement.id in selectedIds
+        val filtered = ingredients.filterNot {
+            it.id == oldId || it.id == replacement.id || (replacement.catalogId != null && it.catalogId == replacement.catalogId)
+        }
+        return copy(
+            ingredients = filtered + replacement,
+            selectedIds = (selectedIds - oldId).let { if (wasSelected) it + replacement.id else it },
+        )
+    }
+
     fun remove(ingredient: Ingredient): FridgeInventory = copy(
         ingredients = ingredients.filterNot { it.id == ingredient.id },
         selectedIds = selectedIds - ingredient.id,

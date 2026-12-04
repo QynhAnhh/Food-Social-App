@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../../config/prisma';
 import {
   BadRequestError,
+  ConflictError,
   NotFoundError,
   ErrorCodes,
 } from '../../common/errors';
@@ -11,6 +12,7 @@ export interface CategoryDto {
   name: string;
   slug: string;
   iconUrl: string | null;
+  isHidden: boolean;
 }
 
 export interface DietaryRegimeDto {
@@ -18,6 +20,7 @@ export interface DietaryRegimeDto {
   name: string;
   slug: string;
   description: string | null;
+  isHidden: boolean;
 }
 
 export interface IngredientDto {
@@ -28,6 +31,7 @@ export interface IngredientDto {
   imageUrl: string | null;
   isAllergenCommon: boolean;
   isVerified?: boolean;
+  isHidden: boolean;
   createdBy?: string | null;
   createdAt?: Date | string;
   updatedAt?: Date | string;
@@ -46,6 +50,7 @@ export interface SearchIngredientsQuery {
   isVerified?: string | boolean;
   limit?: number;
   sort?: string;
+  includeHidden?: boolean;
 }
 
 export interface CreateCustomIngredientInput {
@@ -135,10 +140,13 @@ export const normalizeCategory = (input?: string): string | undefined => {
  * Lấy toàn bộ danh mục món ăn chuẩn
  */
 export async function getCategoriesService(
+  options: { includeHidden?: boolean } = {},
   prismaClient: PrismaClient = defaultPrisma as any,
 ): Promise<CategoryDto[]> {
   const db: any = prismaClient;
+  const where = options.includeHidden ? {} : { isHidden: false };
   const categories = await db.category.findMany({
+    where,
     orderBy: { id: 'asc' },
   });
 
@@ -147,6 +155,7 @@ export async function getCategoriesService(
     name: cat.name,
     slug: cat.slug,
     iconUrl: cat.iconUrl,
+    isHidden: Boolean(cat.isHidden),
   }));
 }
 
@@ -154,10 +163,13 @@ export async function getCategoriesService(
  * Lấy danh sách các chế độ ăn kiêng tiêu chuẩn
  */
 export async function getDietaryRegimesService(
+  options: { includeHidden?: boolean } = {},
   prismaClient: PrismaClient = defaultPrisma as any,
 ): Promise<DietaryRegimeDto[]> {
   const db: any = prismaClient;
+  const where = options.includeHidden ? {} : { isHidden: false };
   const regimes = await db.dietaryRegime.findMany({
+    where,
     orderBy: { id: 'asc' },
   });
 
@@ -166,6 +178,7 @@ export async function getDietaryRegimesService(
     name: r.name,
     slug: r.slug,
     description: r.description,
+    isHidden: Boolean(r.isHidden),
   }));
 }
 
@@ -184,6 +197,10 @@ export async function getIngredientsService(
   const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
 
   const where: any = {};
+
+  if (!query.includeHidden) {
+    where.isHidden = false;
+  }
 
   if (q) {
     where.name = {
@@ -227,6 +244,7 @@ export async function getIngredientsService(
     imageUrl: ing.imageUrl,
     isAllergenCommon: ing.isAllergenCommon,
     isVerified: ing.isVerified,
+    isHidden: Boolean(ing.isHidden),
     createdBy: ing.createdBy,
     createdAt: ing.createdAt,
     updatedAt: ing.updatedAt,
@@ -269,6 +287,7 @@ export async function getIngredientByIdService(
     imageUrl: ingredient.imageUrl,
     isAllergenCommon: ingredient.isAllergenCommon,
     isVerified: ingredient.isVerified,
+    isHidden: Boolean(ingredient.isHidden),
     createdBy: ingredient.createdBy,
   };
 }
@@ -311,6 +330,7 @@ export async function createCustomIngredientService(
         imageUrl: existing.imageUrl,
         isAllergenCommon: existing.isAllergenCommon,
         isVerified: existing.isVerified,
+        isHidden: Boolean(existing.isHidden),
         createdBy: existing.createdBy,
       },
       isNewlyCreated: false,
@@ -341,6 +361,7 @@ export async function createCustomIngredientService(
       imageUrl: created.imageUrl,
       isAllergenCommon: created.isAllergenCommon,
       isVerified: created.isVerified,
+      isHidden: Boolean(created.isHidden),
       createdBy: created.createdBy,
     },
     isNewlyCreated: true,
@@ -367,6 +388,7 @@ export async function getUnverifiedIngredientsService(
     imageUrl: ing.imageUrl,
     isAllergenCommon: ing.isAllergenCommon,
     isVerified: ing.isVerified,
+    isHidden: Boolean(ing.isHidden),
     createdBy: ing.createdBy,
   }));
 }
@@ -420,6 +442,7 @@ export async function verifyIngredientService(
     imageUrl: updated.imageUrl,
     isAllergenCommon: updated.isAllergenCommon,
     isVerified: updated.isVerified,
+    isHidden: Boolean(updated.isHidden),
     createdBy: updated.createdBy,
   };
 }
@@ -441,11 +464,15 @@ export async function createCategoryService(data: { name: string; slug?: string;
 /**
  * Cập nhật danh mục món ăn
  */
-export async function updateCategoryService(id: number, data: { name?: string; slug?: string; iconUrl?: string | null }) {
+export async function updateCategoryService(
+  id: number,
+  data: { name?: string; slug?: string; iconUrl?: string | null; isHidden?: boolean },
+) {
   const updateData: any = {};
   if (data.name) updateData.name = data.name.trim();
   if (data.slug) updateData.slug = data.slug.trim();
   if (data.iconUrl !== undefined) updateData.iconUrl = data.iconUrl?.trim() || null;
+  if (data.isHidden !== undefined) updateData.isHidden = Boolean(data.isHidden);
   return defaultPrisma.category.update({
     where: { id },
     data: updateData,
@@ -456,9 +483,22 @@ export async function updateCategoryService(id: number, data: { name?: string; s
  * Xóa danh mục món ăn
  */
 export async function deleteCategoryService(id: number) {
-  return defaultPrisma.category.delete({
-    where: { id },
-  });
+  try {
+    return await defaultPrisma.category.delete({
+      where: { id },
+    });
+  } catch (err: any) {
+    if (err?.code === 'P2003') {
+      throw new ConflictError(
+        'Danh mục đang được sử dụng trong công thức, không thể xoá.',
+        ErrorCodes.CONFLICT,
+      );
+    }
+    if (err?.code === 'P2025') {
+      throw new NotFoundError('Không tìm thấy danh mục.', ErrorCodes.CATEGORY_NOT_FOUND);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -478,11 +518,15 @@ export async function createDietaryRegimeService(data: { name: string; slug?: st
 /**
  * Cập nhật chế độ ăn
  */
-export async function updateDietaryRegimeService(id: number, data: { name?: string; slug?: string; description?: string | null }) {
+export async function updateDietaryRegimeService(
+  id: number,
+  data: { name?: string; slug?: string; description?: string | null; isHidden?: boolean },
+) {
   const updateData: any = {};
   if (data.name) updateData.name = data.name.trim();
   if (data.slug) updateData.slug = data.slug.trim();
   if (data.description !== undefined) updateData.description = data.description?.trim() || null;
+  if (data.isHidden !== undefined) updateData.isHidden = Boolean(data.isHidden);
   return defaultPrisma.dietaryRegime.update({
     where: { id },
     data: updateData,
@@ -493,15 +537,39 @@ export async function updateDietaryRegimeService(id: number, data: { name?: stri
  * Xóa chế độ ăn
  */
 export async function deleteDietaryRegimeService(id: number) {
-  return defaultPrisma.dietaryRegime.delete({
-    where: { id },
-  });
+  try {
+    return await defaultPrisma.dietaryRegime.delete({
+      where: { id },
+    });
+  } catch (err: any) {
+    if (err?.code === 'P2003') {
+      throw new ConflictError(
+        'Chế độ ăn đang được sử dụng trong công thức, không thể xoá.',
+        ErrorCodes.CONFLICT,
+      );
+    }
+    if (err?.code === 'P2025') {
+      throw new NotFoundError('Không tìm thấy chế độ ăn.', ErrorCodes.DIETARY_REGIME_NOT_FOUND);
+    }
+    throw err;
+  }
 }
 
 /**
  * Cập nhật nguyên liệu
  */
-export async function updateIngredientService(id: number, data: { name?: string; category?: string; standardUnit?: string; isAllergenCommon?: boolean; imageUrl?: string | null; isVerified?: boolean }) {
+export async function updateIngredientService(
+  id: number,
+  data: {
+    name?: string;
+    category?: string;
+    standardUnit?: string;
+    isAllergenCommon?: boolean;
+    imageUrl?: string | null;
+    isVerified?: boolean;
+    isHidden?: boolean;
+  },
+) {
   const updateData: any = {};
   if (data.name) updateData.name = data.name.trim();
   if (data.category) updateData.category = normalizeCategory(data.category) || data.category.trim();
@@ -509,6 +577,7 @@ export async function updateIngredientService(id: number, data: { name?: string;
   if (data.isAllergenCommon !== undefined) updateData.isAllergenCommon = Boolean(data.isAllergenCommon);
   if (data.imageUrl !== undefined) updateData.imageUrl = data.imageUrl?.trim() || null;
   if (data.isVerified !== undefined) updateData.isVerified = Boolean(data.isVerified);
+  if (data.isHidden !== undefined) updateData.isHidden = Boolean(data.isHidden);
   return defaultPrisma.ingredient.update({
     where: { id },
     data: updateData,
@@ -519,7 +588,20 @@ export async function updateIngredientService(id: number, data: { name?: string;
  * Xóa nguyên liệu
  */
 export async function deleteIngredientService(id: number) {
-  return defaultPrisma.ingredient.delete({
-    where: { id },
-  });
+  try {
+    return await defaultPrisma.ingredient.delete({
+      where: { id },
+    });
+  } catch (err: any) {
+    if (err?.code === 'P2003') {
+      throw new ConflictError(
+        'Nguyên liệu đang được sử dụng trong công thức, không thể xoá.',
+        ErrorCodes.CONFLICT,
+      );
+    }
+    if (err?.code === 'P2025') {
+      throw new NotFoundError('Không tìm thấy nguyên liệu.', ErrorCodes.INGREDIENT_NOT_FOUND);
+    }
+    throw err;
+  }
 }

@@ -112,6 +112,20 @@ object CookMateBackendClient {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val baseUrl: String = BuildConfig.API_BASE_URL.trimEnd('/')
 
+    @Volatile
+    private var cachedCatalogCategories: Map<Int, IngredientCategory> = emptyMap()
+
+    private fun throwBackendError(code: Int, bodyStr: String, fallback: String): Nothing {
+        val backendMsg = runCatching {
+            JSONObject(bodyStr).optString("message").takeIf { it.isNotBlank() && it != "null" }
+        }.getOrNull()
+        throw BackendApiException(
+            statusCode = code,
+            backendMessage = backendMsg,
+            message = backendMsg ?: "$fallback ($code)",
+        )
+    }
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -229,7 +243,7 @@ object CookMateBackendClient {
                     }
                     httpClient.newCall(reqBuilder.build()).execute().use { response ->
                         val bodyStr = response.body?.string().orEmpty()
-                        if (!response.isSuccessful) error("Fetch recipe detail failed (${response.code}): $bodyStr")
+                        if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể tải chi tiết công thức")
                         val root = JSONObject(bodyStr)
                         parseRecipeObject(root.getJSONObject("data"))
                     }
@@ -245,6 +259,20 @@ object CookMateBackendClient {
     ): Result<Recipe> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (recipe.steps.isEmpty()) {
+                    error("Công thức cần có ít nhất một bước nấu.")
+                }
+                if (status == RecipeStatus.PUBLISHED && !isValidRemoteImageUrl(recipe.thumbnailUrl)) {
+                    error("Cần có ảnh bìa hợp lệ để đăng công khai công thức.")
+                }
+                val preparedIngredients = when (val prep = prepareRecipeIngredientsForBackend(recipe.ingredients)) {
+                    is RecipeIngredientsPrepResult.Empty ->
+                        error("Công thức cần có ít nhất một nguyên liệu.")
+                    is RecipeIngredientsPrepResult.MissingCatalog ->
+                        error("Nguyên liệu chưa có trong danh mục hệ thống: ${prep.unmappedNames.joinToString(", ")}. Vui lòng chọn nguyên liệu từ danh mục.")
+                    is RecipeIngredientsPrepResult.Valid -> prep.items
+                }
+
                 val payload = JSONObject().apply {
                     put("title", recipe.title)
                     put("description", recipe.description)
@@ -252,21 +280,18 @@ object CookMateBackendClient {
                     put("cookingTime", recipe.minutes)
                     put("servings", recipe.servings)
                     put("status", status.name)
-                    if (!recipe.thumbnailUrl.isNullOrBlank()) {
+                    if (isValidRemoteImageUrl(recipe.thumbnailUrl)) {
                         put("thumbnailUrl", recipe.thumbnailUrl)
                     }
                     put("dietaryTagIds", JSONArray(recipe.dietaryRegimes.map { it.id }))
                     put(
                         "ingredients",
                         JSONArray().apply {
-                            recipe.ingredients.forEach { ing ->
-                                val catId = ing.catalogId ?: return@forEach
-                                val parsedQty = ing.amount.trim().substringBefore(' ')
-                                    .replace(',', '.').toDoubleOrNull() ?: 1.0
+                            preparedIngredients.forEach { ing ->
                                 put(
                                     JSONObject().apply {
-                                        put("ingredientId", catId)
-                                        put("quantity", parsedQty)
+                                        put("ingredientId", ing.ingredientId)
+                                        put("quantity", ing.quantity)
                                         if (!ing.note.isNullOrBlank()) put("note", ing.note)
                                     },
                                 )
@@ -283,7 +308,7 @@ object CookMateBackendClient {
                                         put("stepNumber", idx + 1)
                                         put("instruction", stepText)
                                         media?.timerSeconds?.let { put("timerSeconds", it) }
-                                        media?.imageUrl?.takeIf { it.isNotBlank() }?.let { put("imageUrl", it) }
+                                        media?.imageUrl?.takeIf(::isValidRemoteImageUrl)?.let { put("imageUrl", it) }
                                     },
                                 )
                             }
@@ -301,7 +326,7 @@ object CookMateBackendClient {
 
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Save recipe failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể lưu công thức")
                     val root = JSONObject(bodyStr)
                     parseRecipeObject(root.getJSONObject("data"))
                 }
@@ -355,6 +380,11 @@ object CookMateBackendClient {
                                 quantity = BigDecimal.ONE,
                                 unit = unit,
                             )
+                        }
+                        if (list.isNotEmpty()) {
+                            cachedCatalogCategories = list.mapNotNull { ing ->
+                                ing.catalogId?.let { it to ing.category }
+                            }.toMap()
                         }
                         list
                     }
@@ -468,7 +498,7 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Rate recipe failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể lưu đánh giá")
                     val data = JSONObject(bodyStr).getJSONObject("data")
                     RatingApiResult(
                         rating = rating,
@@ -489,7 +519,7 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Delete rating failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể xóa đánh giá")
                     val data = JSONObject(bodyStr).getJSONObject("data")
                     RatingApiResult(
                         rating = null,
@@ -544,7 +574,7 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Create comment failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể gửi bình luận")
                     parseCommentObject(JSONObject(bodyStr).getJSONObject("data"), recipeId)
                 }
             }
@@ -569,7 +599,7 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Update comment failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể cập nhật bình luận")
                     val obj = JSONObject(bodyStr).getJSONObject("data")
                     parseCommentObject(obj, obj.optString("recipeId"))
                 }
@@ -585,7 +615,8 @@ object CookMateBackendClient {
                     .delete()
                     .build()
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Delete comment failed (${response.code})")
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể xóa bình luận")
                 }
             }
         }
@@ -622,8 +653,12 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Upload image failed (${response.code}): $bodyStr")
-                    JSONObject(bodyStr).getJSONObject("data").getString("url")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể tải ảnh lên máy chủ")
+                    val url = JSONObject(bodyStr).getJSONObject("data").getString("url")
+                    if (!isValidRemoteImageUrl(url)) {
+                        error("Máy chủ trả về địa chỉ ảnh không hợp lệ.")
+                    }
+                    url
                 }
             }
         }
@@ -681,7 +716,8 @@ object CookMateBackendClient {
                     .post(payload.toRequestBody(jsonMediaType))
                     .build()
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Report recipe failed (${response.code})")
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể gửi báo cáo công thức")
                 }
             }
         }
@@ -704,7 +740,8 @@ object CookMateBackendClient {
                     .post(payload.toRequestBody(jsonMediaType))
                     .build()
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Report comment failed (${response.code})")
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể gửi báo cáo bình luận")
                 }
             }
         }
@@ -1151,14 +1188,19 @@ object CookMateBackendClient {
                         val type = obj.optString("type")
                         val extraData = obj.optJSONObject("data")
                         val referenceId = obj.optString("referenceId").takeIf { it.isNotBlank() && it != "null" }
-                        val targetRecipeId = extraData?.optString("recipeId")?.takeIf { it.isNotBlank() && it != "null" }
-                            ?: referenceId.takeIf { type == "NEW_RATING" || type == "NEW_COMMENT" }
+                        val target = resolveNotificationTarget(
+                            type = type,
+                            referenceId = referenceId,
+                            dataRecipeId = extraData?.optString("recipeId"),
+                            dataFollowerId = extraData?.optString("followerId")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: extraData?.optString("userId"),
+                        )
                         items += SampleNotification(
                             id = id,
                             title = title,
                             message = body,
                             receivedAt = createdAt,
-                            target = targetRecipeId?.let { NotificationTarget.Recipe(it) },
+                            target = target,
                         )
                     }
                     DbNotificationsBundle(items = items, readIds = readIds)
@@ -1194,7 +1236,7 @@ object CookMateBackendClient {
             }
         }
 
-    suspend fun toggleFollowUser(userId: String, follow: Boolean, idToken: String): Result<Unit> =
+    suspend fun toggleFollowUser(userId: String, follow: Boolean, idToken: String): Result<Boolean> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val builder = Request.Builder()
@@ -1206,14 +1248,20 @@ object CookMateBackendClient {
                     builder.delete().build()
                 }
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Follow toggle failed (${response.code})")
+                    val bodyStr = response.body?.string().orEmpty()
+                    resolveFollowHttpResult(follow, response.code)
+                        ?: throwBackendError(response.code, bodyStr, "Không thể cập nhật theo dõi")
                 }
             }
         }
 
-    internal suspend fun fetchFridgeItems(idToken: String): Result<List<Ingredient>> =
+    internal suspend fun fetchFridgeItems(
+        idToken: String,
+        catalogCategories: Map<Int, IngredientCategory> = emptyMap(),
+    ): Result<List<Ingredient>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val mergedCatalog = if (catalogCategories.isEmpty()) cachedCatalogCategories else cachedCatalogCategories + catalogCategories
                 val request = Request.Builder()
                     .url("$baseUrl/fridge/items")
                     .header("Authorization", "Bearer $idToken")
@@ -1221,7 +1269,7 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Fetch fridge items failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể tải nguyên liệu tủ lạnh")
                     val arr = JSONObject(bodyStr).optJSONArray("data") ?: JSONArray()
                     val list = mutableListOf<Ingredient>()
                     for (i in 0 until arr.length()) {
@@ -1231,10 +1279,12 @@ object CookMateBackendClient {
                         val name = obj.optString("name").ifBlank { continue }
                         val qty = obj.optDouble("quantity", 1.0)
                         val unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram"
+                        val rawCategory = obj.optString("category").takeIf { it.isNotBlank() && it != "null" }
+                            ?: obj.optJSONObject("ingredient")?.optString("category")
                         list += Ingredient(
                             id = id,
                             name = name,
-                            category = IngredientCategory.Other,
+                            category = resolveFridgeCategory(rawCategory, ingId, mergedCatalog),
                             quantity = BigDecimal.valueOf(qty),
                             unit = unit,
                             catalogId = ingId,
@@ -1245,9 +1295,15 @@ object CookMateBackendClient {
             }
         }
 
-    internal suspend fun upsertFridgeItem(ingredientId: Int, quantity: Double, idToken: String): Result<Ingredient> =
+    internal suspend fun upsertFridgeItem(
+        ingredientId: Int,
+        quantity: Double,
+        idToken: String,
+        catalogCategories: Map<Int, IngredientCategory> = emptyMap(),
+    ): Result<Ingredient> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val mergedCatalog = if (catalogCategories.isEmpty()) cachedCatalogCategories else cachedCatalogCategories + catalogCategories
                 val payload = JSONObject()
                     .put("ingredientId", ingredientId)
                     .put("quantity", quantity)
@@ -1259,23 +1315,32 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Fridge upsert failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể thêm nguyên liệu vào tủ lạnh")
                     val obj = JSONObject(bodyStr).getJSONObject("data")
+                    val resolvedIngId = obj.optInt("ingredientId", ingredientId)
+                    val rawCategory = obj.optString("category").takeIf { it.isNotBlank() && it != "null" }
+                        ?: obj.optJSONObject("ingredient")?.optString("category")
                     Ingredient(
                         id = obj.optString("id"),
                         name = obj.optString("name"),
-                        category = IngredientCategory.Other,
+                        category = resolveFridgeCategory(rawCategory, resolvedIngId, mergedCatalog),
                         quantity = BigDecimal.valueOf(obj.optDouble("quantity", quantity)),
                         unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram",
-                        catalogId = obj.optInt("ingredientId", ingredientId),
+                        catalogId = resolvedIngId,
                     )
                 }
             }
         }
 
-    internal suspend fun updateFridgeItem(fridgeItemId: String, quantity: Double, idToken: String): Result<Ingredient> =
+    internal suspend fun updateFridgeItem(
+        fridgeItemId: String,
+        quantity: Double,
+        idToken: String,
+        catalogCategories: Map<Int, IngredientCategory> = emptyMap(),
+    ): Result<Ingredient> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val mergedCatalog = if (catalogCategories.isEmpty()) cachedCatalogCategories else cachedCatalogCategories + catalogCategories
                 val payload = JSONObject()
                     .put("quantity", quantity)
                     .toString()
@@ -1286,15 +1351,18 @@ object CookMateBackendClient {
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Fridge update failed (${response.code}): $bodyStr")
+                    if (!response.isSuccessful) throwBackendError(response.code, bodyStr, "Không thể cập nhật nguyên liệu tủ lạnh")
                     val obj = JSONObject(bodyStr).getJSONObject("data")
+                    val resolvedIngId = obj.optInt("ingredientId", -1).takeIf { it > 0 }
+                    val rawCategory = obj.optString("category").takeIf { it.isNotBlank() && it != "null" }
+                        ?: obj.optJSONObject("ingredient")?.optString("category")
                     Ingredient(
                         id = obj.optString("id", fridgeItemId),
                         name = obj.optString("name"),
-                        category = IngredientCategory.Other,
+                        category = resolveFridgeCategory(rawCategory, resolvedIngId, mergedCatalog),
                         quantity = BigDecimal.valueOf(obj.optDouble("quantity", quantity)),
                         unit = obj.optString("unit", "gram").takeIf { it.isNotBlank() && it != "null" } ?: "gram",
-                        catalogId = obj.optInt("ingredientId", -1).takeIf { it > 0 },
+                        catalogId = resolvedIngId,
                     )
                 }
             }
@@ -1542,11 +1610,8 @@ object CookMateBackendClient {
             String.format(Locale.ROOT, "%.1f", avgRating)
         } else null
 
-        val status = when (obj.optString("status", "PUBLISHED").uppercase(Locale.ROOT)) {
-            "DRAFT" -> RecipeStatus.DRAFT
-            "HIDDEN" -> RecipeStatus.HIDDEN
-            else -> RecipeStatus.PUBLISHED
-        }
+        val rawStatus = if (obj.has("status") && !obj.isNull("status")) obj.optString("status") else "PUBLISHED"
+        val status = parseRecipeStatus(rawStatus)
 
         val authorObj = obj.optJSONObject("author")
         val authorId = authorObj?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
@@ -1638,27 +1703,6 @@ object CookMateBackendClient {
             thumbnailUrl = thumbnailUrl,
             localPhotoUri = null,
         )
-    }
-
-    private fun mapIngredientCategory(raw: String): IngredientCategory {
-        val normalized = raw.trim().lowercase(Locale.ROOT)
-        return IngredientCategory.entries.firstOrNull {
-            it.name.lowercase(Locale.ROOT) == normalized || it.label.lowercase(Locale.ROOT) == normalized
-        } ?: when {
-            normalized.contains("rau") || normalized.contains("green") -> IngredientCategory.Greens
-            normalized.contains("củ") || normalized.contains("root") -> IngredientCategory.Roots
-            normalized.contains("quả") || normalized.contains("fruit") -> IngredientCategory.Fruits
-            normalized.contains("thịt") || normalized.contains("meat") -> IngredientCategory.Meat
-            normalized.contains("cá") || normalized.contains("fish") -> IngredientCategory.Fish
-            normalized.contains("hải sản") || normalized.contains("seafood") -> IngredientCategory.Seafood
-            normalized.contains("trứng") || normalized.contains("egg") -> IngredientCategory.Eggs
-            normalized.contains("sữa") || normalized.contains("dairy") -> IngredientCategory.Dairy
-            normalized.contains("nấm") || normalized.contains("mushroom") -> IngredientCategory.Mushrooms
-            normalized.contains("đậu") || normalized.contains("bean") -> IngredientCategory.Beans
-            normalized.contains("ngũ cốc") || normalized.contains("grain") -> IngredientCategory.Grains
-            normalized.contains("gia vị") || normalized.contains("season") -> IngredientCategory.Seasoning
-            else -> IngredientCategory.Other
-        }
     }
 
     private fun parseIsoTimestamp(iso: String?): Long {

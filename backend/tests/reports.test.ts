@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { app } from '../src/app';
-import { prismaMock } from './setup';
+import { prismaMock, deleteImageByUrlMock, getTestCloudName } from './setup';
 import { ErrorCodes } from '../src/common/errors';
 
 const AUTH_HEADER = { Authorization: 'Bearer valid-token' };
@@ -193,7 +193,26 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.items).toHaveLength(1);
+      expect(res.body.data.pagination.total).toBe(1);
       expect(res.body.data.pagination.totalItems).toBe(1);
+    });
+
+    it('10b. GET /api/v1/reports/admin - Trả về 400 nếu query status không hợp lệ (M1)', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'admin-1',
+        firebaseUid: 'firebase-uid-123',
+        email: 'admin@cookmate.vn',
+        nickname: 'admin',
+        fullName: 'Admin',
+        role: 'ADMIN',
+      });
+
+      const res = await request(app)
+        .get('/api/v1/reports/admin?status=INVALID_STATUS')
+        .set(AUTH_HEADER);
+
+      expect(res.status).toBe(400);
+      expect(res.body.errorCode).toBe(ErrorCodes.VALIDATION_ERROR);
     });
 
     it('11. PATCH /api/v1/reports/admin/:reportId/resolve - ADMIN duyệt báo cáo và ẩn công thức (HIDE_RECIPE)', async () => {
@@ -242,6 +261,7 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
     });
 
     it('12. PATCH /api/v1/reports/admin/:reportId/resolve - ADMIN duyệt báo cáo và xóa bình luận (DELETE_COMMENT)', async () => {
+      const badImageUrl = `https://res.cloudinary.com/${getTestCloudName()}/image/upload/v1/recipe-comments/rec-1/bad.jpg`;
       prismaMock.user.findUnique.mockResolvedValueOnce({
         id: 'admin-1',
         firebaseUid: 'firebase-uid-123',
@@ -258,14 +278,25 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
         recipe: null,
         comment: {
           id: commentId,
-          imageUrls: ['https://res.cloudinary.com/food-social/image/upload/v1/bad.jpg'],
+          imageUrls: [badImageUrl],
         },
       });
-      prismaMock.recipeComment.delete.mockResolvedValueOnce({});
-      prismaMock.report.update.mockResolvedValueOnce({
-        id: 'report-comment-1',
-        status: 'RESOLVED',
-        adminNote: 'Đã xóa bình luận spam',
+      const callOrder: string[] = [];
+      prismaMock.report.update.mockImplementationOnce(async () => {
+        callOrder.push('report.update');
+        return {
+          id: 'report-comment-1',
+          status: 'RESOLVED',
+          adminNote: 'Đã xóa bình luận spam',
+        };
+      });
+      prismaMock.report.updateMany.mockImplementationOnce(async () => {
+        callOrder.push('report.updateMany');
+        return { count: 1 };
+      });
+      prismaMock.recipeComment.delete.mockImplementationOnce(async () => {
+        callOrder.push('recipeComment.delete');
+        return {};
       });
 
       const res = await request(app)
@@ -279,9 +310,51 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+      expect(res.body.data.status).toBe('RESOLVED');
+      expect(callOrder).toEqual(['report.update', 'report.updateMany', 'recipeComment.delete']);
       expect(prismaMock.recipeComment.delete).toHaveBeenCalledWith({
         where: { id: commentId },
       });
+      await new Promise((r) => setImmediate(r));
+      expect(deleteImageByUrlMock).toHaveBeenCalledWith(badImageUrl);
+    });
+
+    it('13. PATCH /api/v1/reports/admin/:reportId/resolve - Khi DISMISSED không thực thi HIDE_RECIPE hoặc DELETE_COMMENT (C2)', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'admin-1',
+        firebaseUid: 'firebase-uid-123',
+        email: 'admin@cookmate.vn',
+        nickname: 'admin',
+        fullName: 'Admin',
+        role: 'ADMIN',
+      });
+      prismaMock.report.findUnique.mockResolvedValueOnce({
+        id: 'report-comment-2',
+        type: 'COMMENT',
+        recipeId: null,
+        commentId,
+        recipe: null,
+        comment: { id: commentId, imageUrls: [] },
+      });
+      prismaMock.report.update.mockResolvedValueOnce({
+        id: 'report-comment-2',
+        status: 'DISMISSED',
+        adminNote: 'Không vi phạm',
+      });
+
+      const res = await request(app)
+        .patch('/api/v1/reports/admin/report-comment-2/resolve')
+        .set(AUTH_HEADER)
+        .send({
+          status: 'DISMISSED',
+          action: 'DELETE_COMMENT',
+          adminNote: 'Không vi phạm',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe('DISMISSED');
+      expect(prismaMock.recipeComment.delete).not.toHaveBeenCalled();
+      expect(prismaMock.recipe.update).not.toHaveBeenCalled();
     });
   });
 });

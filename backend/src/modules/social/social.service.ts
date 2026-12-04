@@ -9,7 +9,45 @@ import {
 } from '../../common/errors';
 import { notifyUser } from '../notifications/notifications.service';
 import { syncRecipeLiveStats } from '../../common/services/realtime.service';
-import { deleteImageByUrl } from '../../common/services/storage.service';
+import {
+  deleteImageByUrl,
+  isOwnedUploadUrl,
+} from '../../common/services/storage.service';
+
+/**
+ * Chỉ xóa ảnh trên Cloudinary nếu URL thuộc hệ thống lưu trữ của ứng dụng
+ * và không còn được tham chiếu ở công thức, bước nấu, ảnh đại diện hoặc bình luận khác.
+ */
+export async function deleteUnusedOwnedImage(
+  url?: string | null,
+  prismaClient: PrismaClient = defaultPrisma as any,
+): Promise<boolean> {
+  if (!url || !isOwnedUploadUrl(url)) {
+    return false;
+  }
+
+  const db: any = prismaClient;
+  const [recipeRef, stepRef, userRef, commentRef] = await Promise.all([
+    typeof db.recipe?.findFirst === 'function'
+      ? db.recipe.findFirst({ where: { thumbnailUrl: url }, select: { id: true } })
+      : null,
+    typeof db.recipeStep?.findFirst === 'function'
+      ? db.recipeStep.findFirst({ where: { imageUrl: url }, select: { id: true } })
+      : null,
+    typeof db.user?.findFirst === 'function'
+      ? db.user.findFirst({ where: { avatarUrl: url }, select: { id: true } })
+      : null,
+    typeof db.recipeComment?.findFirst === 'function'
+      ? db.recipeComment.findFirst({ where: { imageUrls: { has: url } }, select: { id: true } })
+      : null,
+  ]);
+
+  if (recipeRef || stepRef || userRef || commentRef) {
+    return false;
+  }
+
+  return deleteImageByUrl(url);
+}
 
 /**
  * Tính toán lại số sao trung bình và số lượt đánh giá của công thức sau khi có rating mới, sửa hoặc xóa
@@ -360,11 +398,18 @@ export async function upsertRecipeRatingService(
 
   const recipe = await db.recipe.findUnique({
     where: { id: recipeId },
-    select: { id: true, title: true, authorId: true },
+    select: { id: true, title: true, authorId: true, status: true },
   });
 
-  if (!recipe) {
+  if (!recipe || recipe.status !== 'PUBLISHED') {
     throw new NotFoundError('Công thức không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
+  }
+
+  if (recipe.authorId === userId) {
+    throw new BadRequestError(
+      'Bạn không thể tự đánh giá công thức của chính mình.',
+      ErrorCodes.INVALID_INPUT,
+    );
   }
 
   const { savedRating, averageRating, ratingCount } = await db.$transaction(async (tx: any) => {
@@ -467,6 +512,8 @@ export interface GetRecipeCommentsOptions {
   page?: number;
   limit?: number;
   hasImage?: boolean;
+  requesterId?: string;
+  requesterRole?: string;
 }
 
 /**
@@ -478,6 +525,21 @@ export async function getRecipeCommentsService(
   prismaClient: PrismaClient = defaultPrisma as any,
 ) {
   const db: any = prismaClient;
+
+  const recipe = await db.recipe.findUnique({
+    where: { id: recipeId },
+    select: { id: true, authorId: true, status: true },
+  });
+
+  if (
+    !recipe ||
+    (recipe.status !== 'PUBLISHED' &&
+      recipe.authorId !== options.requesterId &&
+      options.requesterRole !== 'ADMIN')
+  ) {
+    throw new NotFoundError('Công thức không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
+  }
+
   const page = Math.max(1, options.page || 1);
   const limit = Math.min(50, Math.max(1, options.limit || 15));
   const skip = (page - 1) * limit;
@@ -543,12 +605,19 @@ export async function createRecipeCommentService(
     throw new BadRequestError('Bình luận phải có nội dung chữ hoặc hình ảnh.');
   }
 
+  if (normalizedUrls.some((url) => !isOwnedUploadUrl(url))) {
+    throw new BadRequestError(
+      'URL hình ảnh không hợp lệ hoặc không thuộc hệ thống lưu trữ của ứng dụng.',
+      ErrorCodes.INVALID_INPUT,
+    );
+  }
+
   const recipe = await db.recipe.findUnique({
     where: { id: recipeId },
-    select: { id: true, title: true, authorId: true },
+    select: { id: true, title: true, authorId: true, status: true },
   });
 
-  if (!recipe) {
+  if (!recipe || recipe.status !== 'PUBLISHED') {
     throw new NotFoundError('Công thức không tồn tại.', ErrorCodes.RECIPE_NOT_FOUND);
   }
 
@@ -630,6 +699,13 @@ export async function updateRecipeCommentService(
     );
   }
 
+  if (data.imageUrls !== undefined && nextImageUrls.some((url) => !isOwnedUploadUrl(url))) {
+    throw new BadRequestError(
+      'URL hình ảnh không hợp lệ hoặc không thuộc hệ thống lưu trữ của ứng dụng.',
+      ErrorCodes.INVALID_INPUT,
+    );
+  }
+
   if (!nextContent && nextImageUrls.length === 0) {
     throw new BadRequestError(
       'Bình luận phải có nội dung chữ hoặc hình ảnh.',
@@ -653,7 +729,7 @@ export async function updateRecipeCommentService(
   if (data.imageUrls !== undefined) {
     const removedUrls = previousUrls.filter((url) => !nextImageUrls.includes(url));
     for (const url of removedUrls) {
-      void deleteImageByUrl(url);
+      void deleteUnusedOwnedImage(url, db);
     }
   }
 
@@ -693,7 +769,7 @@ export async function deleteRecipeCommentService(
 
   const imageUrls: string[] = Array.isArray(existing.imageUrls) ? existing.imageUrls : [];
   for (const url of imageUrls) {
-    void deleteImageByUrl(url);
+    void deleteUnusedOwnedImage(url, db);
   }
 
   void (async () => {

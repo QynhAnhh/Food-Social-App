@@ -229,37 +229,22 @@ const STANDARD_UNITS = [
   'khác',
 ];
 
-const getHiddenDietaryIds = (): number[] => {
+const RECIPE_PREV_STATUS_STORAGE_KEY = 'food_social_recipe_prev_status';
+
+const getStoredPrevRecipeStatuses = (): Record<string, 'PUBLISHED' | 'DRAFT'> => {
   try {
-    const saved = localStorage.getItem('food_social_hidden_dietary_ids');
-    return saved ? JSON.parse(saved) : [];
+    const saved = localStorage.getItem(RECIPE_PREV_STATUS_STORAGE_KEY);
+    return saved ? JSON.parse(saved) : {};
   } catch {
-    return [];
+    return {};
   }
 };
 
-const saveHiddenDietaryIds = (ids: number[]) => {
+const saveStoredPrevRecipeStatuses = (map: Record<string, 'PUBLISHED' | 'DRAFT'>) => {
   try {
-    localStorage.setItem('food_social_hidden_dietary_ids', JSON.stringify(ids));
+    localStorage.setItem(RECIPE_PREV_STATUS_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
-    console.warn('Cannot save hidden dietary ids to localStorage', e);
-  }
-};
-
-const getHiddenCategoryIds = (): number[] => {
-  try {
-    const saved = localStorage.getItem('food_social_hidden_category_ids');
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveHiddenCategoryIds = (ids: number[]) => {
-  try {
-    localStorage.setItem('food_social_hidden_category_ids', JSON.stringify(ids));
-  } catch (e) {
-    console.warn('Cannot save hidden category ids to localStorage', e);
+    console.warn('Cannot save previous recipe statuses to localStorage', e);
   }
 };
 
@@ -308,6 +293,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'unverified-ingredients' | 'master-data' | 'reports'>('master-data');
   const [masterSubTab, setMasterSubTab] = useState<'recipes' | 'ingredients' | 'categories' | 'dietary-regimes'>('recipes');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Thông báo Toast (thành công / lỗi từ backend)
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 5000);
+  };
+
+  // Lưu trạng thái trước khi ẩn của từng công thức để khôi phục đúng (PUBLISHED / DRAFT)
+  const [prevRecipeStatuses, setPrevRecipeStatuses] = useState<Record<string, 'PUBLISHED' | 'DRAFT'>>(
+    () => getStoredPrevRecipeStatuses(),
+  );
 
   // Dữ liệu chính
   const [unverifiedIngredients, setUnverifiedIngredients] = useState<Ingredient[]>([]);
@@ -465,10 +466,8 @@ export default function App() {
       ]);
       setUnverifiedIngredients(unverified);
       setStandardIngredients(standard);
-      const hiddenCatIds = getHiddenCategoryIds();
-      setCategories(cats.map((c) => ({ ...c, isHidden: hiddenCatIds.includes(c.id) })));
-      const hiddenDietaryIds = getHiddenDietaryIds();
-      setDietaryRegimes(diets.map((d) => ({ ...d, isHidden: hiddenDietaryIds.includes(d.id) })));
+      setCategories(cats);
+      setDietaryRegimes(diets);
       setRecipes(recs);
       setReports(reps);
     } finally {
@@ -612,15 +611,21 @@ export default function App() {
   const handleConfirmAction = async () => {
     if (!modalAction) return;
     if (modalAction.type === 'approve') {
-      const ok = await verifyIngredient(modalAction.item.id);
-      if (ok) {
+      const res = await verifyIngredient(modalAction.item.id);
+      if (res.ok) {
         setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
-        setStandardIngredients((prev) => [{ ...modalAction.item, isVerified: true }, ...prev]);
+        setStandardIngredients((prev) => [{ ...modalAction.item, isVerified: true, isHidden: false }, ...prev]);
+        showToast('success', res.message || `Đã duyệt nguyên liệu "${modalAction.item.name}".`);
+      } else {
+        showToast('error', res.message);
       }
     } else {
-      const ok = await deleteIngredientApi(modalAction.item.id);
-      if (ok) {
+      const res = await deleteIngredientApi(modalAction.item.id);
+      if (res.ok) {
         setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
+        showToast('success', res.message || `Đã từ chối và xóa nguyên liệu "${modalAction.item.name}".`);
+      } else {
+        showToast('error', res.message);
       }
     }
     setModalAction(null);
@@ -628,12 +633,49 @@ export default function App() {
 
   // ================= XỬ LÝ CÔNG THỨC =================
   const handleToggleRecipeStatus = async (recipe: RecipeItem) => {
-    const newStatus = recipe.status === 'HIDDEN' ? 'PUBLISHED' : 'HIDDEN';
-    const success = await updateRecipeStatusApi(recipe.id, newStatus);
-    if (success) {
+    const isCurrentlyHidden = recipe.status === 'HIDDEN';
+    let newStatus: 'HIDDEN' | 'PUBLISHED' | 'DRAFT';
+
+    if (isCurrentlyHidden) {
+      const remembered = prevRecipeStatuses[recipe.id];
+      newStatus = remembered === 'PUBLISHED' && Boolean(recipe.thumbnailUrl) ? 'PUBLISHED' : 'DRAFT';
+    } else {
+      newStatus = 'HIDDEN';
+    }
+
+    const res = await updateRecipeStatusApi(recipe.id, newStatus);
+    if (res.ok) {
+      if (!isCurrentlyHidden) {
+        const previousStatus: 'PUBLISHED' | 'DRAFT' =
+          recipe.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
+        setPrevRecipeStatuses((prev) => {
+          const next = { ...prev, [recipe.id]: previousStatus };
+          saveStoredPrevRecipeStatuses(next);
+          return next;
+        });
+      } else {
+        setPrevRecipeStatuses((prev) => {
+          if (!(recipe.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[recipe.id];
+          saveStoredPrevRecipeStatuses(next);
+          return next;
+        });
+      }
+
       setRecipes((prev) =>
         prev.map((r) => (r.id === recipe.id ? { ...r, status: newStatus } : r))
       );
+      showToast(
+        'success',
+        newStatus === 'HIDDEN'
+          ? `Đã ẩn công thức "${recipe.title}".`
+          : newStatus === 'PUBLISHED'
+            ? `Đã khôi phục công thức "${recipe.title}" về trạng thái Xuất bản.`
+            : `Đã khôi phục công thức "${recipe.title}" về trạng thái Bản nháp.`,
+      );
+    } else {
+      showToast('error', res.message);
     }
   };
 
@@ -667,14 +709,14 @@ export default function App() {
 
     setIsUploadingThumbnail(true);
     try {
-      const url = await uploadImageApi(file);
-      if (url) {
+      const res = await uploadImageApi(file);
+      if (res.ok) {
         setRecipeModal((prev) => ({
           ...prev,
-          data: { ...prev.data, thumbnailUrl: url },
+          data: { ...prev.data, thumbnailUrl: res.data },
         }));
       } else {
-        alert('Tải ảnh đại diện thất bại. Vui lòng thử lại!');
+        showToast('error', res.message);
       }
     } finally {
       setIsUploadingThumbnail(false);
@@ -688,18 +730,18 @@ export default function App() {
 
     setUploadingStepIndex(stepIndex);
     try {
-      const url = await uploadImageApi(file);
-      if (url) {
+      const res = await uploadImageApi(file);
+      if (res.ok) {
         setRecipeModal((prev) => {
           const updatedSteps = [...prev.data.steps];
-          updatedSteps[stepIndex] = { ...updatedSteps[stepIndex], imageUrl: url };
+          updatedSteps[stepIndex] = { ...updatedSteps[stepIndex], imageUrl: res.data };
           return {
             ...prev,
             data: { ...prev.data, steps: updatedSteps },
           };
         });
       } else {
-        alert('Tải ảnh bước này thất bại.');
+        showToast('error', res.message);
       }
     } finally {
       setUploadingStepIndex(null);
@@ -762,27 +804,33 @@ export default function App() {
 
   const handleSaveRecipe = async () => {
     if (!recipeModal.data.title.trim()) {
-      alert('Vui lòng nhập tên công thức món ăn.');
+      showToast('error', 'Vui lòng nhập tên công thức món ăn.');
+      setRecipeModalStep(1);
+      return;
+    }
+
+    const trimmedThumbnail = recipeModal.data.thumbnailUrl.trim();
+    if (!trimmedThumbnail && recipeModal.data.status === 'PUBLISHED') {
+      showToast(
+        'error',
+        'Công thức xuất bản bắt buộc phải có ảnh đại diện. Vui lòng tải ảnh lên hoặc chuyển sang trạng thái Bản nháp (DRAFT).',
+      );
       setRecipeModalStep(1);
       return;
     }
 
     if (recipeModal.data.ingredients.length === 0) {
-      alert('Vui lòng thêm ít nhất một nguyên liệu cho món ăn.');
+      showToast('error', 'Vui lòng thêm ít nhất một nguyên liệu cho món ăn.');
       setRecipeModalStep(2);
       return;
     }
 
     const emptyStep = recipeModal.data.steps.find((s) => !s.instruction.trim());
     if (emptyStep) {
-      alert(`Bước số ${emptyStep.stepNumber} chưa có nội dung hướng dẫn.`);
+      showToast('error', `Bước số ${emptyStep.stepNumber} chưa có nội dung hướng dẫn.`);
       setRecipeModalStep(3);
       return;
     }
-
-    const defaultThumbnail =
-      recipeModal.data.thumbnailUrl.trim() ||
-      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600';
 
     const payload: CreateRecipeInput = {
       title: recipeModal.data.title.trim(),
@@ -790,7 +838,7 @@ export default function App() {
       categoryId: Number(recipeModal.data.categoryId) || (categories[0]?.id ?? 1),
       cookingTime: Number(recipeModal.data.cookingTime) || 30,
       servings: Number(recipeModal.data.servings) || 2,
-      thumbnailUrl: defaultThumbnail,
+      thumbnailUrl: trimmedThumbnail || null,
       status: recipeModal.data.status,
       dietaryTagIds: recipeModal.data.dietaryTagIds,
       ingredients: recipeModal.data.ingredients.map((ing) => ({
@@ -806,13 +854,14 @@ export default function App() {
       })),
     };
 
-    const created = await createRecipeApi(payload);
-    if (created) {
+    const res = await createRecipeApi(payload);
+    if (res.ok) {
       const recs = await fetchRecipes(recipeSortOrder);
       setRecipes(recs);
       setRecipeModal((prev) => ({ ...prev, isOpen: false }));
+      showToast('success', res.message || 'Đã tạo công thức món ăn thành công.');
     } else {
-      alert('Không thể tạo công thức món ăn. Vui lòng kiểm tra lại!');
+      showToast('error', res.message);
     }
   };
 
@@ -820,46 +869,60 @@ export default function App() {
   const handleSaveIngredient = async () => {
     const { isEdit, data } = ingredientModal;
     if (!data.name.trim()) {
-      alert('Vui lòng nhập tên nguyên liệu.');
+      showToast('error', 'Vui lòng nhập tên nguyên liệu.');
       return;
     }
 
     if (isEdit && data.id) {
-      const updated = await updateIngredientApi(data.id, {
+      const res = await updateIngredientApi(data.id, {
         name: data.name,
         category: data.category,
         standardUnit: data.standardUnit,
         isAllergenCommon: data.isAllergenCommon,
       });
-      if (updated) {
+      if (res.ok) {
         setStandardIngredients((prev) =>
-          prev.map((ing) => (ing.id === data.id ? { ...ing, ...updated } : ing))
+          prev.map((ing) => (ing.id === data.id ? { ...ing, ...res.data } : ing))
         );
+        setIngredientModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã cập nhật nguyên liệu.');
+      } else {
+        showToast('error', res.message);
       }
     } else {
-      const created = await createIngredientApi({
+      const res = await createIngredientApi({
         name: data.name,
         category: data.category,
         standardUnit: data.standardUnit,
         isAllergenCommon: data.isAllergenCommon,
       });
-      if (created) {
-        setStandardIngredients((prev) => [created, ...prev]);
+      if (res.ok) {
+        setStandardIngredients((prev) => [res.data, ...prev]);
+        setIngredientModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã thêm nguyên liệu mới.');
+      } else {
+        showToast('error', res.message);
       }
     }
-    setIngredientModal((prev) => ({ ...prev, isOpen: false }));
   };
 
-  // Thay thế xóa nguyên liệu bằng nút Ẩn / Hiện (Bị ẩn luôn xếp ở cuối)
+  // Thay thế xóa nguyên liệu bằng nút Ẩn / Hiện (dùng trường isHidden trên backend; bị ẩn luôn xếp ở cuối)
   const handleToggleIngredientStatus = async (ing: Ingredient) => {
-    const newVerified = ing.isVerified === false ? true : false;
-    const actionText = newVerified ? 'hiển thị lại' : 'ẩn';
+    const nextHidden = !Boolean(ing.isHidden);
+    const actionText = nextHidden ? 'ẩn' : 'hiển thị lại';
     if (!window.confirm(`Bạn có chắc chắn muốn ${actionText} nguyên liệu "${ing.name}"?`)) return;
-    const updated = await updateIngredientApi(ing.id, { isVerified: newVerified });
-    if (updated) {
-      setStandardIngredients((prev) =>
-        prev.map((item) => (item.id === ing.id ? { ...item, isVerified: newVerified } : item))
+    const res = await updateIngredientApi(ing.id, { isHidden: nextHidden });
+    if (res.ok) {
+      const standard = await fetchStandardIngredients();
+      setStandardIngredients(standard);
+      showToast(
+        'success',
+        nextHidden
+          ? `Đã ẩn nguyên liệu "${ing.name}".`
+          : `Đã hiển thị lại nguyên liệu "${ing.name}".`,
       );
+    } else {
+      showToast('error', res.message);
     }
   };
 
@@ -869,122 +932,138 @@ export default function App() {
     if (!file) return;
     setIsUploadingCategoryIcon(true);
     try {
-      const url = await uploadImageApi(file);
-      if (url) {
+      const res = await uploadImageApi(file);
+      if (res.ok) {
         setCategoryModal((prev) => ({
           ...prev,
-          data: { ...prev.data, iconUrl: url },
+          data: { ...prev.data, iconUrl: res.data },
         }));
       } else {
-        alert('Tải ảnh thất bại. Vui lòng thử lại!');
+        showToast('error', res.message);
       }
-    } catch {
-      alert('Có lỗi xảy ra khi tải ảnh lên.');
     } finally {
       setIsUploadingCategoryIcon(false);
+      e.target.value = '';
     }
   };
 
   const handleSaveCategory = async () => {
     const { isEdit, data } = categoryModal;
     if (!data.name.trim()) {
-      alert('Vui lòng nhập tên danh mục.');
+      showToast('error', 'Vui lòng nhập tên danh mục.');
       return;
     }
 
     if (isEdit && data.id) {
-      const updated = await updateCategoryApi(data.id, {
+      const res = await updateCategoryApi(data.id, {
         name: data.name,
         slug: data.slug || undefined,
         iconUrl: data.iconUrl || undefined,
       });
-      if (updated) {
-        setCategories((prev) =>
-          prev.map((c) => (c.id === data.id ? { ...updated, isHidden: c.isHidden } : c))
-        );
+      if (res.ok) {
+        const cats = await fetchCategories();
+        setCategories(cats);
+        setCategoryModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã cập nhật danh mục.');
+      } else {
+        showToast('error', res.message);
       }
     } else {
-      const created = await createCategoryApi({
+      const res = await createCategoryApi({
         name: data.name,
         slug: data.slug || undefined,
         iconUrl: data.iconUrl || undefined,
       });
-      if (created) {
-        setCategories((prev) => [...prev, created]);
+      if (res.ok) {
+        const cats = await fetchCategories();
+        setCategories(cats);
+        setCategoryModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã thêm danh mục mới.');
+      } else {
+        showToast('error', res.message);
       }
     }
-    setCategoryModal((prev) => ({ ...prev, isOpen: false }));
   };
 
-  // Thay thế xóa danh mục bằng nút Ẩn / Hiển thị lại (danh mục bị ẩn luôn xếp ở cuối danh sách)
-  const handleToggleCategoryStatus = (cat: Category) => {
-    const nextHidden = !cat.isHidden;
+  // Ẩn / Hiển thị lại danh mục qua API (isHidden)
+  const handleToggleCategoryStatus = async (cat: Category) => {
+    const nextHidden = !Boolean(cat.isHidden);
     const actionText = nextHidden ? 'ẩn' : 'hiển thị lại';
     if (!window.confirm(`Bạn có chắc chắn muốn ${actionText} danh mục "${cat.name}"?`)) {
       return;
     }
 
-    const currentHiddenIds = getHiddenCategoryIds();
-    const updatedIds = nextHidden
-      ? Array.from(new Set([...currentHiddenIds, cat.id]))
-      : currentHiddenIds.filter((id) => id !== cat.id);
-    saveHiddenCategoryIds(updatedIds);
-
-    setCategories((prev) =>
-      prev.map((c) => (c.id === cat.id ? { ...c, isHidden: nextHidden } : c))
-    );
+    const res = await updateCategoryApi(cat.id, { isHidden: nextHidden });
+    if (res.ok) {
+      const cats = await fetchCategories();
+      setCategories(cats);
+      showToast(
+        'success',
+        nextHidden ? `Đã ẩn danh mục "${cat.name}".` : `Đã hiển thị lại danh mục "${cat.name}".`,
+      );
+    } else {
+      showToast('error', res.message);
+    }
   };
 
   // ================= XỬ LÝ CHẾ ĐỘ ĂN =================
   const handleSaveDietary = async () => {
     const { isEdit, data } = dietaryModal;
     if (!data.name.trim()) {
-      alert('Vui lòng nhập tên chế độ ăn.');
+      showToast('error', 'Vui lòng nhập tên chế độ ăn.');
       return;
     }
 
     if (isEdit && data.id) {
-      const updated = await updateDietaryRegimeApi(data.id, {
+      const res = await updateDietaryRegimeApi(data.id, {
         name: data.name,
         slug: data.slug || undefined,
         description: data.description || undefined,
       });
-      if (updated) {
-        setDietaryRegimes((prev) => prev.map((d) => (d.id === data.id ? { ...d, ...updated } : d)));
+      if (res.ok) {
+        const diets = await fetchDietaryRegimes();
+        setDietaryRegimes(diets);
+        setDietaryModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã cập nhật chế độ ăn.');
+      } else {
+        showToast('error', res.message);
       }
     } else {
-      const created = await createDietaryRegimeApi({
+      const res = await createDietaryRegimeApi({
         name: data.name,
         slug: data.slug || undefined,
         description: data.description || undefined,
       });
-      if (created) {
-        setDietaryRegimes((prev) => [...prev, created]);
+      if (res.ok) {
+        const diets = await fetchDietaryRegimes();
+        setDietaryRegimes(diets);
+        setDietaryModal((prev) => ({ ...prev, isOpen: false }));
+        showToast('success', res.message || 'Đã thêm chế độ ăn mới.');
+      } else {
+        showToast('error', res.message);
       }
     }
-    setDietaryModal((prev) => ({ ...prev, isOpen: false }));
   };
 
-  // Thay thế xóa chế độ ăn bằng nút Ẩn / Hiển thị lại (chế độ bị ẩn luôn xếp ở cuối danh sách)
-  const handleToggleDietaryStatus = (diet: DietaryRegime) => {
-    const nextHidden = !diet.isHidden;
+  // Ẩn / Hiển thị lại chế độ ăn qua API (isHidden)
+  const handleToggleDietaryStatus = async (diet: DietaryRegime) => {
+    const nextHidden = !Boolean(diet.isHidden);
     const actionText = nextHidden ? 'ẩn' : 'hiển thị lại';
     if (!window.confirm(`Bạn có chắc chắn muốn ${actionText} chế độ ăn "${diet.name}"?`)) {
       return;
     }
 
-    const currentHiddenIds = getHiddenDietaryIds();
-    let updatedIds: number[];
-    if (nextHidden) {
-      updatedIds = Array.from(new Set([...currentHiddenIds, diet.id]));
+    const res = await updateDietaryRegimeApi(diet.id, { isHidden: nextHidden });
+    if (res.ok) {
+      const diets = await fetchDietaryRegimes();
+      setDietaryRegimes(diets);
+      showToast(
+        'success',
+        nextHidden ? `Đã ẩn chế độ ăn "${diet.name}".` : `Đã hiển thị lại chế độ ăn "${diet.name}".`,
+      );
     } else {
-      updatedIds = currentHiddenIds.filter((id) => id !== diet.id);
+      showToast('error', res.message);
     }
-    saveHiddenDietaryIds(updatedIds);
-
-    setDietaryRegimes((prev) =>
-      prev.map((d) => (d.id === diet.id ? { ...d, isHidden: nextHidden } : d))
-    );
   };
 
   // ================= XỬ LÝ BÁO CÁO VI PHẠM (KÈM HỘP THOẠI XÁC NHẬN) =================
@@ -1009,25 +1088,48 @@ export default function App() {
     }
 
     const finalNote = note || (action !== 'NONE' ? 'Đã xử lý nội dung vi phạm' : 'Đã bác bỏ báo cáo (Nội dung hợp lệ)');
-    const ok = await resolveAdminReport(reportId, {
+    const res = await resolveAdminReport(reportId, {
       status,
       action,
       adminNote: finalNote,
     });
-    if (ok) {
-      setReports((prev) =>
-        prev.map((r) => (r.id === reportId ? { ...r, status, adminNote: finalNote } : r))
-      );
+    if (res.ok) {
       if (action === 'HIDE_RECIPE') {
         const target = reports.find((r) => r.id === reportId);
-        if (target?.recipe?.id) {
-          setRecipes((prev) =>
-            prev.map((rec) => (rec.id === target.recipe!.id ? { ...rec, status: 'HIDDEN' } : rec))
-          );
+        const targetRecipe = target?.recipe?.id
+          ? recipes.find((rec) => rec.id === target.recipe!.id)
+          : undefined;
+        if (targetRecipe && targetRecipe.status !== 'HIDDEN') {
+          const prevStatus: 'PUBLISHED' | 'DRAFT' =
+            targetRecipe.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
+          setPrevRecipeStatuses((prev) => {
+            const next = { ...prev, [targetRecipe.id]: prevStatus };
+            saveStoredPrevRecipeStatuses(next);
+            return next;
+          });
         }
       }
+
+      const [freshReports, freshRecipes] = await Promise.all([
+        fetchAdminReports(),
+        action === 'HIDE_RECIPE' ? fetchRecipes() : Promise.resolve(null),
+      ]);
+      setReports(freshReports);
+      if (freshRecipes) {
+        setRecipes(freshRecipes);
+      }
+
+      showToast(
+        'success',
+        res.message ||
+          (action === 'DELETE_COMMENT'
+            ? 'Đã xóa bình luận vi phạm và giải quyết báo cáo.'
+            : action === 'HIDE_RECIPE'
+              ? 'Đã ẩn công thức vi phạm và giải quyết báo cáo.'
+              : 'Đã bác bỏ báo cáo thành công.'),
+      );
     } else {
-      alert('Không thể xử lý báo cáo trên máy chủ. Vui lòng thử lại.');
+      showToast('error', res.message);
     }
   };
 
@@ -1042,13 +1144,14 @@ export default function App() {
       const matchStatus =
         recipeStatusFilter === 'ALL' || (r.status || 'PUBLISHED') === recipeStatusFilter;
 
-      // Lọc theo số sao
+      // Lọc theo số sao (không mặc định 5.0 khi chưa có đánh giá)
       let matchRating = true;
-      const rating = r.averageRating ?? 5.0;
+      const rating = Number(r.averageRating) || 0;
       if (recipeRatingFilter === '5') matchRating = rating >= 4.9;
       else if (recipeRatingFilter === '4') matchRating = rating >= 4.0;
       else if (recipeRatingFilter === '3') matchRating = rating >= 3.0;
-      else if (recipeRatingFilter === 'under_3') matchRating = rating < 3.0;
+      else if (recipeRatingFilter === 'under_3') matchRating = rating > 0 && rating < 3.0;
+      else if (recipeRatingFilter === 'unrated') matchRating = rating === 0;
 
       // Lọc theo thời gian nấu
       let matchTime = true;
@@ -1105,8 +1208,8 @@ export default function App() {
         ingredientCategoryFilter === 'ALL' || ing.category === ingredientCategoryFilter;
       const matchStatus =
         ingredientStatusFilter === 'ALL' ||
-        (ingredientStatusFilter === 'ACTIVE' && ing.isVerified !== false) ||
-        (ingredientStatusFilter === 'HIDDEN' && ing.isVerified === false);
+        (ingredientStatusFilter === 'ACTIVE' && !ing.isHidden) ||
+        (ingredientStatusFilter === 'HIDDEN' && Boolean(ing.isHidden));
       const matchAllergen =
         ingredientAllergenFilter === 'ALL' ||
         (ingredientAllergenFilter === 'YES' && ing.isAllergenCommon) ||
@@ -1114,9 +1217,9 @@ export default function App() {
       return matchSearch && matchCat && matchStatus && matchAllergen;
     })
     .sort((a, b) => {
-      // 1. Nguyên liệu bị ẩn (isVerified === false) luôn nằm ở cuối danh sách
-      const aHidden = a.isVerified === false;
-      const bHidden = b.isVerified === false;
+      // 1. Nguyên liệu bị ẩn (isHidden === true) luôn nằm ở cuối danh sách
+      const aHidden = Boolean(a.isHidden);
+      const bHidden = Boolean(b.isHidden);
       if (aHidden !== bHidden) return aHidden ? 1 : -1;
 
       // 2. Cùng trạng thái: sắp xếp theo ngày cập nhật
@@ -1625,6 +1728,7 @@ export default function App() {
                               <option value="4">★ Từ 4.0 sao trở lên</option>
                               <option value="3">★ Từ 3.0 sao trở lên</option>
                               <option value="under_3">★ Dưới 3.0 sao</option>
+                              <option value="unrated">Chưa có đánh giá</option>
                             </select>
                           </div>
 
@@ -1721,24 +1825,36 @@ export default function App() {
                               </td>
 
                               <td className="py-3.5 px-4 w-28 whitespace-nowrap">
-                                <div className="flex items-center gap-1 font-bold text-[#D97706]">
-                                  <span>★ {r.averageRating ? r.averageRating.toFixed(1) : '5.0'}</span>
-                                  <span className="text-[#94A3B8] font-normal text-[11px]">
-                                    ({r.ratingCount || 0})
+                                {r.averageRating > 0 ? (
+                                  <div className="flex items-center gap-1 font-bold text-[#D97706]">
+                                    <span>★ {r.averageRating.toFixed(1)}</span>
+                                    <span className="text-[#94A3B8] font-normal text-[11px]">
+                                      ({r.stats?.ratingsCount ?? 0})
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[#94A3B8] font-normal text-xs" title="Chưa có đánh giá">
+                                    —
                                   </span>
-                                </div>
+                                )}
                               </td>
 
-                              {/* Cột Trạng thái: chữ Xuất bản nằm trên đúng 1 dòng */}
+                              {/* Cột Trạng thái */}
                               <td className="py-3.5 px-4 w-32 whitespace-nowrap text-center">
                                 <span
                                   className={`whitespace-nowrap inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                                     r.status === 'HIDDEN'
                                       ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
-                                      : 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
+                                      : r.status === 'DRAFT'
+                                        ? 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
+                                        : 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
                                   }`}
                                 >
-                                  {r.status === 'HIDDEN' ? 'Bị ẩn' : 'Xuất bản'}
+                                  {r.status === 'HIDDEN'
+                                    ? 'Bị ẩn'
+                                    : r.status === 'DRAFT'
+                                      ? 'Bản nháp'
+                                      : 'Xuất bản'}
                                 </span>
                               </td>
 
@@ -2091,12 +2207,12 @@ export default function App() {
                               <td className="py-3.5 px-4 w-32 whitespace-nowrap text-center">
                                 <span
                                   className={`whitespace-nowrap inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                    ing.isVerified === false
+                                    ing.isHidden
                                       ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
                                       : 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
                                   }`}
                                 >
-                                  {ing.isVerified === false ? (
+                                  {ing.isHidden ? (
                                     <>
                                       <EyeOff className="w-3 h-3" />
                                       Bị ẩn
@@ -2136,13 +2252,13 @@ export default function App() {
                                   <button
                                     onClick={() => handleToggleIngredientStatus(ing)}
                                     className={`p-1.5 rounded-lg border transition-colors ${
-                                      ing.isVerified === false
+                                      ing.isHidden
                                         ? 'border-[#A7F3D0] text-[#059669] hover:bg-[#ECFDF5]'
                                         : 'border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]'
                                     }`}
-                                    title={ing.isVerified === false ? 'Hiển thị lại nguyên liệu này' : 'Ẩn nguyên liệu này'}
+                                    title={ing.isHidden ? 'Hiển thị lại nguyên liệu này' : 'Ẩn nguyên liệu này'}
                                   >
-                                    {ing.isVerified === false ? (
+                                    {ing.isHidden ? (
                                       <Eye className="w-3.5 h-3.5" />
                                     ) : (
                                       <EyeOff className="w-3.5 h-3.5" />
@@ -2721,12 +2837,24 @@ export default function App() {
 
                           {rep.type === 'COMMENT' && rep.comment && (
                             <div className="flex gap-3 items-start">
-                              {rep.comment.imageUrl && (
-                                <img
-                                  src={rep.comment.imageUrl}
-                                  alt="Ảnh bình luận"
-                                  className="w-16 h-16 rounded-lg object-cover border shrink-0"
-                                />
+                              {Array.isArray(rep.comment.imageUrls) && rep.comment.imageUrls.length > 0 && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {rep.comment.imageUrls.slice(0, 3).map((url, idx) => (
+                                    <a
+                                      key={`${rep.comment!.id}-img-${idx}`}
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title="Xem ảnh gốc"
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={`Ảnh bình luận ${idx + 1}`}
+                                        className="w-16 h-16 rounded-lg object-cover border border-[#E2E8F0] hover:opacity-90 transition-opacity"
+                                      />
+                                    </a>
+                                  ))}
+                                </div>
                               )}
                               <div className="space-y-1">
                                 <div className="font-semibold text-[#0A192F]">
@@ -3082,7 +3210,12 @@ export default function App() {
                   {/* KHU VỰC TẢI ẢNH ĐẠI DIỆN LÊN (UPLOAD IMAGE) */}
                   <div>
                     <label className="font-bold text-[#475569] block mb-1.5">
-                      Ảnh đại diện món ăn (Tải tệp từ máy tính) <span className="text-red-500">*</span>
+                      Ảnh đại diện món ăn (Tải tệp từ máy tính){' '}
+                      {recipeModal.data.status === 'PUBLISHED' ? (
+                        <span className="text-red-500">*</span>
+                      ) : (
+                        <span className="text-[#94A3B8] font-normal">(tùy chọn với Bản nháp)</span>
+                      )}
                     </label>
 
                     {recipeModal.data.thumbnailUrl ? (
@@ -3941,6 +4074,34 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ================= THÔNG BÁO TOAST ================= */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-5 right-5 z-[60] max-w-md w-full sm:w-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium animate-in fade-in ${
+            toast.type === 'success'
+              ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+              : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+          )}
+          <span className="flex-1 leading-relaxed">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="p-0.5 rounded hover:bg-black/5 shrink-0"
+            aria-label="Đóng thông báo"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>
