@@ -66,8 +66,21 @@ internal fun PublicCookScreen(
     var followModalMode by remember { mutableStateOf<String?>(null) } // "followers" | "following"
     var followList by remember { mutableStateOf<List<PublicCook>>(emptyList()) }
     var followLoading by remember { mutableStateOf(false) }
+    var liveFollowersCount by remember(cook.id) { mutableStateOf<Int?>(null) }
+    var liveFollowingCount by remember(cook.id) { mutableStateOf<Int?>(null) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(cook.id, cook.nickname, following) {
+        if (cook.nickname.isNotBlank()) {
+            // Đợi nhẹ nếu vừa bấm theo dõi/hủy theo dõi để backend kịp lưu DB
+            if (liveFollowersCount != null) kotlinx.coroutines.delay(350)
+            CookMateBackendClient.fetchPublicProfileStats(cook.nickname).onSuccess { (followers, followings) ->
+                liveFollowersCount = followers
+                liveFollowingCount = followings
+            }
+        }
+    }
 
     fun openFollowModal(mode: String) {
         followModalMode = mode
@@ -77,6 +90,8 @@ internal fun PublicCookScreen(
             CookMateBackendClient.fetchFollowList(cook.id, followers = mode == "followers")
                 .onSuccess { list ->
                     followList = list
+                    if (mode == "followers") liveFollowersCount = list.size
+                    else liveFollowingCount = list.size
                     onUsersLoaded?.invoke(list)
                 }
             followLoading = false
@@ -125,12 +140,12 @@ internal fun PublicCookScreen(
                         Row(Modifier.fillMaxWidth()) {
                             ProfileCount(recipes.count { it.effectiveStatus == RecipeStatus.PUBLISHED }, "Công thức", Modifier.weight(1f))
                             ProfileCount(
-                                cook.followersCount + if (following) 1 else 0,
+                                liveFollowersCount ?: (cook.followersCount + if (following) 1 else 0),
                                 "Người theo dõi",
                                 Modifier.weight(1f).clickable { openFollowModal("followers") },
                             )
                             ProfileCount(
-                                cook.followingCount,
+                                liveFollowingCount ?: cook.followingCount,
                                 "Đang theo dõi",
                                 Modifier.weight(1f).clickable { openFollowModal("following") },
                             )

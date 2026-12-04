@@ -767,6 +767,16 @@ export async function deleteRecipeCommentService(
 
   await db.recipeComment.delete({ where: { id: commentId } });
 
+  // Khi Admin xóa bình luận, xóa luôn lượt chấm sao của người đó cho món ăn này và tính lại số sao
+  let ratingUpdate: { averageRating: number; ratingsCount: number } | null = null;
+  if (userRole === 'ADMIN' && existing.userId && existing.recipeId && db.recipeRating?.deleteMany) {
+    await db.recipeRating.deleteMany({
+      where: { userId: existing.userId, recipeId: existing.recipeId },
+    });
+    const stats = await recalculateRecipeRating(db, existing.recipeId);
+    ratingUpdate = { averageRating: stats.averageRating, ratingsCount: stats.ratingCount };
+  }
+
   const imageUrls: string[] = Array.isArray(existing.imageUrls) ? existing.imageUrls : [];
   for (const url of imageUrls) {
     void deleteUnusedOwnedImage(url, db);
@@ -775,7 +785,10 @@ export async function deleteRecipeCommentService(
   void (async () => {
     try {
       const commentsCount = await db.recipeComment.count({ where: { recipeId: existing.recipeId } });
-      await syncRecipeLiveStats(existing.recipeId, { commentsCount });
+      await syncRecipeLiveStats(existing.recipeId, {
+        commentsCount,
+        ...(ratingUpdate ?? {}),
+      });
     } catch (err) {
       console.warn('[RealtimeDB] sync comment count on delete failed:', err);
     }

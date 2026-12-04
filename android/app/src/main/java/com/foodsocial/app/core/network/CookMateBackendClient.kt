@@ -696,6 +696,25 @@ object CookMateBackendClient {
             }
         }
 
+    internal suspend fun fetchPublicProfileStats(nickname: String): Result<Pair<Int, Int>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = android.net.Uri.encode(nickname.trim())
+                val request = Request.Builder()
+                    .url("$baseUrl/users/$encoded")
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) error("Fetch user stats failed (${response.code})")
+                    val stats = JSONObject(bodyStr).optJSONObject("data")?.optJSONObject("stats")
+                    val followers = stats?.optInt("followersCount", 0) ?: 0
+                    val following = stats?.optInt("followingCount", 0) ?: 0
+                    followers to following
+                }
+            }
+        }
+
     // ==================== REPORTS (RECIPE & COMMENT) ====================
 
     suspend fun reportRecipe(

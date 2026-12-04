@@ -1,7 +1,8 @@
 import { prisma } from '../../config/prisma';
 import { NotFoundError, ConflictError, BadRequestError } from '../../common/errors/app-error';
 import { ErrorCodes } from '../../common/errors/error-codes';
-import { deleteUnusedOwnedImage } from '../social/social.service';
+import { deleteUnusedOwnedImage, recalculateRecipeRating } from '../social/social.service';
+import { syncRecipeLiveStats } from '../../common/services/realtime.service';
 import { ReportType, ReportStatus, ReportReason } from '@prisma/client';
 
 export interface CreateReportInput {
@@ -248,7 +249,7 @@ export async function resolveReportService(reportId: string, input: ResolveRepor
   // Khi từ chối báo cáo (DISMISSED), không thực thi các hành động ẩn bài hay xóa bình luận
   const effectiveAction = input.status === 'DISMISSED' ? 'NONE' : (input.action || 'NONE');
 
-  const { updatedReport, deletedCommentImages } = await prisma.$transaction(async (tx) => {
+  const { updatedReport, deletedCommentImages, updatedRatingSync } = await prisma.$transaction(async (tx) => {
     // 1. Cập nhật báo cáo hiện tại TRƯỚC khi xóa bình luận (tránh cascade delete gây lỗi P2025)
     const updated = await tx.report.update({
       where: { id: reportId },
@@ -289,6 +290,7 @@ export async function resolveReportService(reportId: string, input: ResolveRepor
 
     // 3. Thực thi hành động tương ứng nếu admin yêu cầu
     let commentImages: string[] = [];
+    let ratingSync: { recipeId: string; averageRating: number; ratingsCount: number } | null = null;
     if (effectiveAction === 'HIDE_RECIPE' && report.recipeId) {
       await tx.recipe.update({
         where: { id: report.recipeId },
@@ -301,14 +303,35 @@ export async function resolveReportService(reportId: string, input: ResolveRepor
       await tx.recipeComment.delete({
         where: { id: report.commentId },
       });
+      // Khi Admin xóa bình luận, xóa luôn lượt chấm sao của người đó cho công thức này và tính lại số sao
+      if (report.comment?.userId && report.comment?.recipeId && tx.recipeRating?.deleteMany) {
+        await tx.recipeRating.deleteMany({
+          where: {
+            userId: report.comment.userId,
+            recipeId: report.comment.recipeId,
+          },
+        });
+        const stats = await recalculateRecipeRating(tx, report.comment.recipeId);
+        ratingSync = {
+          recipeId: report.comment.recipeId,
+          averageRating: stats.averageRating,
+          ratingsCount: stats.ratingCount,
+        };
+      }
     }
 
-    return { updatedReport: updated, deletedCommentImages: commentImages };
+    return { updatedReport: updated, deletedCommentImages: commentImages, updatedRatingSync: ratingSync };
   });
 
-  // 4. Chỉ xóa ảnh trên Cloudinary sau khi transaction DB thành công
+  // 4. Chỉ xóa ảnh trên Cloudinary & đồng bộ Realtime DB sau khi transaction DB thành công
   for (const url of deletedCommentImages) {
     void deleteUnusedOwnedImage(url, prisma);
+  }
+  if (updatedRatingSync) {
+    void syncRecipeLiveStats(updatedRatingSync.recipeId, {
+      averageRating: updatedRatingSync.averageRating,
+      ratingsCount: updatedRatingSync.ratingsCount,
+    });
   }
 
   return updatedReport;
