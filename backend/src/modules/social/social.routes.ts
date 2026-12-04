@@ -18,6 +18,7 @@ import {
   deleteMyRecipeRating,
   getRecipeComments,
   createRecipeComment,
+  updateRecipeComment,
   deleteRecipeComment,
 } from './social.controller';
 
@@ -90,8 +91,15 @@ socialRouter.get(
 socialRouter.post(
   '/recipes/:recipeId/comments',
   authenticate,
-  commentUpload.single('image'),
+  commentUpload.array('images', 3),
   asyncHandler(createRecipeComment),
+);
+
+socialRouter.patch(
+  '/comments/:commentId',
+  authenticate,
+  commentUpload.array('images', 3),
+  asyncHandler(updateRecipeComment),
 );
 
 socialRouter.delete(

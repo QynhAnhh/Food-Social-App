@@ -61,11 +61,27 @@ export async function getNewsFeedService(
 
   const followingIds = followingList.map((f: any) => f.followingId);
   const isFollowingEmpty = followingIds.length === 0;
-  let where: Prisma.RecipeWhereInput = {};
 
-  if (scope === 'following' && !isFollowingEmpty) {
-    where = { authorId: { in: followingIds } };
+  if (scope === 'following' && isFollowingEmpty) {
+    return {
+      isFollowingEmpty: true,
+      scope,
+      items: [],
+      pagination: {
+        page,
+        limit,
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPrevPage: false,
+      },
+    };
   }
+
+  const where: Prisma.RecipeWhereInput = {
+    status: 'PUBLISHED',
+    ...(scope === 'following' ? { authorId: { in: followingIds } } : {}),
+  };
 
   const [recipes, total] = await Promise.all([
     db.recipe.findMany({
@@ -98,13 +114,14 @@ export async function getNewsFeedService(
             },
           },
         },
-        cooksnaps: {
+        comments: {
+          where: { imageUrls: { isEmpty: false } },
           take: 1,
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
-            imageUrl: true,
-            caption: true,
+            imageUrls: true,
+            content: true,
             user: {
               select: { id: true, nickname: true, fullName: true, avatarUrl: true },
             },
@@ -112,8 +129,8 @@ export async function getNewsFeedService(
         },
         _count: {
           select: {
-            reviews: true,
-            cooksnaps: true,
+            ratings: true,
+            comments: true,
             favoritedBy: true,
           },
         },
@@ -152,11 +169,13 @@ export async function getNewsFeedService(
       category: r.category,
       dietaryTags: r.dietaryTags.map((t: any) => t.dietaryRegime),
       stats: {
-        reviewsCount: r._count.reviews,
-        cooksnapsCount: r._count.cooksnaps,
-        favoritesCount: r._count.favoritedBy,
+        ratingsCount: r._count?.ratings ?? 0,
+        commentsCount: r._count?.comments ?? 0,
+        reviewsCount: r._count?.ratings ?? 0,
+        cooksnapsCount: r._count?.comments ?? 0,
+        favoritesCount: r._count?.favoritedBy ?? 0,
       },
-      latestCooksnap: r.cooksnaps[0] ?? null,
+      latestComment: r.comments?.[0] ?? null,
       createdAt: r.createdAt,
     })),
     pagination: {
@@ -463,7 +482,7 @@ export async function getRecipeCommentsService(
 
   const where: any = { recipeId };
   if (options.hasImage) {
-    where.imageUrl = { not: null };
+    where.imageUrls = { isEmpty: false };
   }
 
   const [comments, total] = await Promise.all([
@@ -497,19 +516,28 @@ export async function getRecipeCommentsService(
 }
 
 /**
- * Tạo bình luận mới cho công thức (cho phép chữ, ảnh, hoặc cả hai; không giới hạn số lần)
+ * Tạo bình luận mới cho công thức (cho phép chữ, tối đa 3 ảnh, hoặc cả hai; không giới hạn số lần)
  */
 export async function createRecipeCommentService(
   userId: string,
   recipeId: string,
-  data: { content?: string | null; imageUrl?: string | null },
+  data: { content?: string | null; imageUrls?: string[] },
   prismaClient: PrismaClient = defaultPrisma as any,
 ) {
   const db: any = prismaClient;
-  const { content, imageUrl } = data;
+  const { content, imageUrls = [] } = data;
 
   const trimmedContent = content?.trim() || null;
-  if (!trimmedContent && !imageUrl) {
+  const normalizedUrls = imageUrls.map((u) => u.trim()).filter(Boolean);
+
+  if (normalizedUrls.length > 3) {
+    throw new BadRequestError(
+      'Mỗi bình luận chỉ được đính kèm tối đa 3 hình ảnh.',
+      ErrorCodes.VALIDATION_ERROR,
+    );
+  }
+
+  if (!trimmedContent && normalizedUrls.length === 0) {
     throw new BadRequestError('Bình luận phải có nội dung chữ hoặc hình ảnh.');
   }
 
@@ -527,7 +555,7 @@ export async function createRecipeCommentService(
       recipeId,
       userId,
       content: trimmedContent,
-      imageUrl: imageUrl || null,
+      imageUrls: normalizedUrls,
     },
     include: {
       user: {
@@ -562,6 +590,74 @@ export async function createRecipeCommentService(
 }
 
 /**
+ * Cập nhật bình luận (Chỉ người đăng bình luận mới có quyền chỉnh sửa)
+ */
+export async function updateRecipeCommentService(
+  userId: string,
+  commentId: string,
+  data: { content?: string | null; imageUrls?: string[] },
+  prismaClient: PrismaClient = defaultPrisma as any,
+) {
+  const db: any = prismaClient;
+
+  const existing = await db.recipeComment.findUnique({
+    where: { id: commentId },
+  });
+
+  if (!existing) {
+    throw new NotFoundError('Bình luận không tồn tại hoặc đã bị xóa.', ErrorCodes.INVALID_INPUT);
+  }
+
+  if (existing.userId !== userId) {
+    throw new ForbiddenError('Bạn không có quyền chỉnh sửa bình luận này.', ErrorCodes.FORBIDDEN_RESOURCE);
+  }
+
+  const nextContent =
+    data.content !== undefined ? data.content?.trim() || null : existing.content;
+  const previousUrls: string[] = Array.isArray(existing.imageUrls) ? existing.imageUrls : [];
+  const nextImageUrls =
+    data.imageUrls !== undefined
+      ? data.imageUrls.map((u) => u.trim()).filter(Boolean)
+      : previousUrls;
+
+  if (nextImageUrls.length > 3) {
+    throw new BadRequestError(
+      'Mỗi bình luận chỉ được đính kèm tối đa 3 hình ảnh.',
+      ErrorCodes.VALIDATION_ERROR,
+    );
+  }
+
+  if (!nextContent && nextImageUrls.length === 0) {
+    throw new BadRequestError(
+      'Bình luận phải có nội dung chữ hoặc hình ảnh.',
+      ErrorCodes.INVALID_INPUT,
+    );
+  }
+
+  const updated = await db.recipeComment.update({
+    where: { id: commentId },
+    data: {
+      content: nextContent,
+      imageUrls: nextImageUrls,
+    },
+    include: {
+      user: {
+        select: { id: true, nickname: true, fullName: true, avatarUrl: true },
+      },
+    },
+  });
+
+  if (data.imageUrls !== undefined) {
+    const removedUrls = previousUrls.filter((url) => !nextImageUrls.includes(url));
+    for (const url of removedUrls) {
+      void deleteImageByUrl(url);
+    }
+  }
+
+  return updated;
+}
+
+/**
  * Xóa bình luận (Người đăng, tác giả công thức hoặc Admin đều có quyền xóa)
  */
 export async function deleteRecipeCommentService(
@@ -592,8 +688,9 @@ export async function deleteRecipeCommentService(
 
   await db.recipeComment.delete({ where: { id: commentId } });
 
-  if (existing.imageUrl) {
-    void deleteImageByUrl(existing.imageUrl);
+  const imageUrls: string[] = Array.isArray(existing.imageUrls) ? existing.imageUrls : [];
+  for (const url of imageUrls) {
+    void deleteImageByUrl(url);
   }
 
   void (async () => {

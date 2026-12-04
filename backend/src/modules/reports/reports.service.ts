@@ -133,7 +133,7 @@ export async function createCommentReportService(
         select: {
           id: true,
           content: true,
-          imageUrl: true,
+          imageUrls: true,
           recipeId: true,
           user: {
             select: { id: true, nickname: true, fullName: true },
@@ -194,7 +194,7 @@ export async function getReportsService(query: GetReportsQuery) {
           select: {
             id: true,
             content: true,
-            imageUrl: true,
+            imageUrls: true,
             recipeId: true,
             user: {
               select: { id: true, fullName: true, nickname: true },
@@ -239,8 +239,11 @@ export async function resolveReportService(reportId: string, input: ResolveRepor
       data: { status: 'HIDDEN' },
     });
   } else if (input.action === 'DELETE_COMMENT' && report.commentId) {
-    if (report.comment?.imageUrl) {
-      void deleteImageByUrl(report.comment.imageUrl);
+    const commentImageUrls: string[] = Array.isArray(report.comment?.imageUrls)
+      ? report.comment.imageUrls
+      : [];
+    for (const url of commentImageUrls) {
+      void deleteImageByUrl(url);
     }
     await prisma.recipeComment.delete({
       where: { id: report.commentId },

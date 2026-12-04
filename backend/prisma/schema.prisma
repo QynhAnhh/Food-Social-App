@@ -150,7 +150,7 @@ model Recipe {
   categoryId    Int      @map("category_id")
   title         String
   description   String?
-  thumbnailUrl  String   @map("thumbnail_url")
+  thumbnailUrl  String?      @map("thumbnail_url")
   servings      Int          @default(2)
   cookingTime   Int          @map("cooking_time")
   averageRating Float        @default(0) @map("avg_rating")
@@ -244,7 +244,7 @@ model RecipeComment {
   recipeId  String   @map("recipe_id")
   userId    String   @map("user_id")
   content   String?
-  imageUrl  String?  @map("image_url")
+  imageUrls String[] @default([]) @map("image_urls")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

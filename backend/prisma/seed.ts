@@ -1076,7 +1076,7 @@ async function main() {
         data: {
           recipeId: recipe.id,
           userId: cs.userId,
-          imageUrl: cs.imageUrl,
+          imageUrls: cs.imageUrl ? [cs.imageUrl] : [],
           content: cs.caption,
         },
       });

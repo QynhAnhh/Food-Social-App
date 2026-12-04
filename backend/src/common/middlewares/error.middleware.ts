@@ -5,6 +5,7 @@ import {
   ErrorRequestHandler,
 } from 'express';
 import { ZodError } from 'zod';
+import { MulterError } from 'multer';
 import { Prisma } from '@prisma/client';
 import { AppError } from '../errors/app-error';
 import { ErrorCodes } from '../errors/error-codes';
@@ -27,6 +28,24 @@ export const errorHandler: ErrorRequestHandler = (
       errorCode: ErrorCodes.VALIDATION_ERROR,
       message: err.errors[0]?.message || 'Dữ liệu đầu vào không hợp lệ.',
       details,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  // multer upload errors
+  if (err instanceof MulterError) {
+    let message = 'Lỗi tải tệp lên.';
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      message = 'Kích thước tệp tải lên vượt quá giới hạn cho phép.';
+    } else if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      message = 'Số lượng hoặc tên trường tệp tải lên không hợp lệ (tối đa 3 ảnh cho bình luận).';
+    }
+
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message,
+      details: [],
       timestamp: new Date().toISOString(),
     });
   }

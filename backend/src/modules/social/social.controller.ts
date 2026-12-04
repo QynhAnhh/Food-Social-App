@@ -50,7 +50,7 @@ export const getNewsFeed = async (req: AuthRequest, res: Response) => {
     success: true,
     message:
       data.isFollowingEmpty && scope === 'following'
-        ? 'Bạn chưa theo dõi đầu bếp nào. Dưới đây là gợi ý các món ăn mới nhất từ cộng đồng.'
+        ? 'Bạn chưa theo dõi đầu bếp nào.'
         : 'Lấy bảng tin News Feed thành công.',
     data,
   });
@@ -187,6 +187,65 @@ export const getRecipeComments = async (req: AuthRequest, res: Response) => {
   });
 };
 
+const MAX_COMMENT_IMAGES = 3;
+
+const parseBodyImageUrls = (body: any): string[] | undefined => {
+  if (body?.imageUrls !== undefined) {
+    let rawList: unknown[] = [];
+    if (Array.isArray(body.imageUrls)) {
+      rawList = body.imageUrls;
+    } else if (typeof body.imageUrls === 'string') {
+      const trimmed = body.imageUrls.trim();
+      if (!trimmed) {
+        return [];
+      }
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            rawList = parsed;
+          }
+        } catch {
+          rawList = [trimmed];
+        }
+      } else {
+        rawList = trimmed.split(',');
+      }
+    }
+    return rawList.map((u) => String(u).trim()).filter(Boolean);
+  }
+
+  if (body?.imageUrl !== undefined) {
+    const single = body.imageUrl ? String(body.imageUrl).trim() : '';
+    return single ? [single] : [];
+  }
+
+  return undefined;
+};
+
+const resolveUploadedCommentImages = async (
+  req: AuthRequest,
+  folderSuffix: string,
+  userId: string,
+): Promise<string[]> => {
+  const files = (Array.isArray(req.files) ? req.files : []) as Express.Multer.File[];
+  if (files.length === 0) return [];
+
+  if (!isStorageConfigured()) {
+    throw new BadRequestError('Chức năng upload ảnh hiện chưa được cấu hình.');
+  }
+
+  const timestamp = Date.now();
+  return Promise.all(
+    files.map((file, idx) =>
+      uploadImage(file.buffer, {
+        folder: `recipe-comments/${folderSuffix}`,
+        publicId: `${userId}_${timestamp}_${idx}`,
+      }),
+    ),
+  );
+};
+
 // POST /api/v1/social/recipes/:recipeId/comments
 export const createRecipeComment = async (req: AuthRequest, res: Response) => {
   const userId = req.user!.id;
@@ -201,24 +260,31 @@ export const createRecipeComment = async (req: AuthRequest, res: Response) => {
     });
   }
 
-  let imageUrl = req.body?.imageUrl ? String(req.body.imageUrl).trim() : null;
+  const bodyUrls = parseBodyImageUrls(req.body) ?? [];
+  const filesCount = Array.isArray(req.files) ? req.files.length : 0;
 
-  if (req.file) {
+  if (bodyUrls.length + filesCount > MAX_COMMENT_IMAGES) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: `Mỗi bình luận chỉ được đính kèm tối đa ${MAX_COMMENT_IMAGES} hình ảnh.`,
+    });
+  }
+
+  let uploadedUrls: string[] = [];
+  if (filesCount > 0) {
     if (!isStorageConfigured()) {
       return res.status(503).json({
         success: false,
         message: 'Chức năng upload ảnh hiện chưa được cấu hình.',
       });
     }
-
-    const publicId = `${userId}_${Date.now()}`;
-    imageUrl = await uploadImage(req.file.buffer, {
-      folder: `recipe-comments/${recipeId}`,
-      publicId,
-    });
+    uploadedUrls = await resolveUploadedCommentImages(req, recipeId, userId);
   }
 
-  if (!content && !imageUrl) {
+  const imageUrls = [...bodyUrls, ...uploadedUrls];
+
+  if (!content && imageUrls.length === 0) {
     return res.status(400).json({
       success: false,
       errorCode: ErrorCodes.INVALID_INPUT,
@@ -228,13 +294,80 @@ export const createRecipeComment = async (req: AuthRequest, res: Response) => {
 
   const comment = await socialService.createRecipeCommentService(userId, recipeId, {
     content,
-    imageUrl,
+    imageUrls,
   });
 
   return res.status(201).json({
     success: true,
     message: 'Đăng bình luận thành công.',
     data: comment,
+  });
+};
+
+// PATCH /api/v1/social/comments/:commentId
+export const updateRecipeComment = async (req: AuthRequest, res: Response) => {
+  const userId = req.user!.id;
+  const commentId = String(req.params.commentId);
+
+  const hasContentField = req.body?.content !== undefined;
+  const content = hasContentField
+    ? req.body.content === null
+      ? null
+      : String(req.body.content).trim() || null
+    : undefined;
+
+  if (content && content.length > 1000) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: 'Nội dung bình luận tối đa 1000 ký tự.',
+    });
+  }
+
+  const bodyUrls = parseBodyImageUrls(req.body);
+  const filesCount = Array.isArray(req.files) ? req.files.length : 0;
+
+  if ((bodyUrls?.length ?? 0) + filesCount > MAX_COMMENT_IMAGES) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+      message: `Mỗi bình luận chỉ được đính kèm tối đa ${MAX_COMMENT_IMAGES} hình ảnh.`,
+    });
+  }
+
+  let uploadedUrls: string[] = [];
+  if (filesCount > 0) {
+    if (!isStorageConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: 'Chức năng upload ảnh hiện chưa được cấu hình.',
+      });
+    }
+    uploadedUrls = await resolveUploadedCommentImages(req, commentId, userId);
+  }
+
+  const nextImageUrls =
+    bodyUrls !== undefined || filesCount > 0
+      ? [...(bodyUrls ?? []), ...uploadedUrls]
+      : undefined;
+
+  if (content === undefined && nextImageUrls === undefined) {
+    return res.status(400).json({
+      success: false,
+      errorCode: ErrorCodes.INVALID_INPUT,
+      message: 'Vui lòng cung cấp nội dung hoặc hình ảnh cần cập nhật.',
+    });
+  }
+
+  const updated = await socialService.updateRecipeCommentService(userId, commentId, {
+    ...(content !== undefined && { content }),
+    ...(nextImageUrls !== undefined && { imageUrls: nextImageUrls }),
+  });
+
+  return res.status(200).json({
+    success: true,
+    message: 'Cập nhật bình luận thành công.',
+    data: updated,
   });
 };
 
