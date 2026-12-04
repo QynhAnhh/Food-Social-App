@@ -14,19 +14,25 @@ export const getRecipes = async (req: AuthRequest, res: Response) => {
     const page = req.query.page ? Number(req.query.page) : undefined;
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
 
-    let dietaryRegimeIds: number[] | undefined;
-    if (req.query.dietaryRegimeIds !== undefined) {
-      const raw = String(req.query.dietaryRegimeIds).trim();
-      dietaryRegimeIds = raw
+    const parsePositiveIntList = (rawParam: unknown): number[] | undefined => {
+      if (rawParam === undefined) return undefined;
+      const raw = String(rawParam).trim();
+      return raw
         ? raw
             .split(',')
             .map((v) => Number(v.trim()))
             .filter((n) => Number.isInteger(n) && n > 0)
         : [];
-    }
+    };
+
+    const dietaryRegimeIds = parsePositiveIntList(req.query.dietaryRegimeIds);
+    const excludedIngredientIds = parsePositiveIntList(req.query.excludedIngredientIds);
 
     const data = await recipesService.getRecipesList({
       currentUserId,
+      currentUserRole: req.user?.role,
+      authorId: req.query.authorId ? String(req.query.authorId).trim() : undefined,
+      status: req.query.status ? String(req.query.status).trim().toUpperCase() : undefined,
       page,
       limit,
       useDefaultFilter: req.query.useDefaultFilter as string | undefined,
@@ -35,6 +41,7 @@ export const getRecipes = async (req: AuthRequest, res: Response) => {
       categoryId: req.query.categoryId ? Number(req.query.categoryId) : undefined,
       categorySlug: req.query.categorySlug as string | undefined,
       dietaryRegimeIds,
+      excludedIngredientIds,
       maxCookingTime: req.query.maxCookingTime ? Number(req.query.maxCookingTime) : undefined,
       minRating: req.query.minRating ? Number(req.query.minRating) : undefined,
       excludeAllergies:
@@ -66,8 +73,9 @@ export const getRecipes = async (req: AuthRequest, res: Response) => {
 export const getRecipeById = async (req: AuthRequest, res: Response) => {
   const recipeId = String(req.params.id);
   const currentUserId = req.user?.id;
+  const currentUserRole = req.user?.role;
 
-  const data = await recipesService.getRecipeDetail(recipeId, currentUserId);
+  const data = await recipesService.getRecipeDetail(recipeId, currentUserId, currentUserRole);
 
   return res.status(200).json({
     success: true,
@@ -82,11 +90,10 @@ export const getRecipeById = async (req: AuthRequest, res: Response) => {
  */
 export const createRecipe = async (req: AuthRequest, res: Response) => {
   try {
-    let authorId = req.user?.id || req.body.authorId;
-    if (!authorId) {
-      const firstUser = await prisma.user.findFirst();
-      authorId = firstUser ? firstUser.id : 'user-uuid-1';
-    }
+    const userRole = req.user!.role;
+    const authorId = userRole === 'ADMIN' && req.body.authorId
+      ? String(req.body.authorId)
+      : req.user!.id;
 
     // Tự động chuẩn hóa steps và ingredients nếu tạo nhanh từ Admin
     const steps = (Array.isArray(req.body.steps) && req.body.steps.length > 0)
@@ -105,6 +112,7 @@ export const createRecipe = async (req: AuthRequest, res: Response) => {
     const recipe = await recipesService.createRecipeTransaction({
       ...req.body,
       authorId,
+      userRole,
       steps,
       ingredients,
     });
@@ -140,10 +148,12 @@ export const updateRecipe = async (req: AuthRequest, res: Response) => {
   try {
     const recipeId = String(req.params.id);
     const authorId = req.user!.id;
+    const userRole = req.user!.role;
 
     const updatedRecipe = await recipesService.updateRecipeTransaction(recipeId, {
       ...req.body,
       authorId,
+      userRole,
     });
 
     return res.status(200).json({
@@ -226,8 +236,8 @@ export const getMyFavoriteRecipes = async (req: AuthRequest, res: Response) => {
  */
 export const deleteRecipe = async (req: AuthRequest, res: Response) => {
   const recipeId = String(req.params.id);
-  const userId = req.user?.id || 'admin';
-  const userRole = req.user?.role || 'ADMIN';
+  const userId = req.user!.id;
+  const userRole = req.user!.role;
 
   await recipesService.deleteRecipeService(recipeId, userId, userRole);
 
@@ -240,19 +250,19 @@ export const deleteRecipe = async (req: AuthRequest, res: Response) => {
 
 /**
  * PATCH /api/v1/recipes/:id/status
- * Cập nhật trạng thái công thức (PUBLISHED, HIDDEN, DRAFT)
+ * Cập nhật trạng thái công thức (PUBLISHED, DRAFT, hoặc HIDDEN cho ADMIN)
  */
 export const updateRecipeStatus = async (req: AuthRequest, res: Response) => {
   const recipeId = String(req.params.id);
   const { status } = req.body;
-  const userId = req.user?.id || 'admin';
-  const userRole = req.user?.role || 'ADMIN';
+  const userId = req.user!.id;
+  const userRole = req.user!.role;
 
-  if (!status || !['DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'HIDDEN'].includes(status)) {
+  if (!status || !['DRAFT', 'PUBLISHED', 'HIDDEN'].includes(status)) {
     return res.status(400).json({
       success: false,
       errorCode: ErrorCodes.VALIDATION_ERROR,
-      message: 'Trạng thái công thức không hợp lệ (phải là PUBLISHED, HIDDEN, DRAFT).',
+      message: 'Trạng thái công thức không hợp lệ (chỉ chấp nhận PUBLISHED, DRAFT hoặc HIDDEN cho quản trị viên).',
     });
   }
 

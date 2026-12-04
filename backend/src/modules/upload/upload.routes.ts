@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import { uploadImage, isStorageConfigured } from '../../common/services/storage.service';
+import { authenticate } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
 import { BadRequestError, ErrorCodes } from '../../common/errors';
 
@@ -27,6 +28,7 @@ const upload = multer({
  */
 uploadRouter.post(
   '/image',
+  authenticate,
   upload.single('file'),
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {

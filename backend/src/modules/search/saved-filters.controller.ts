@@ -4,18 +4,31 @@ import { AuthRequest } from '../../common/middlewares/auth.middleware';
 import { ErrorCodes } from '../../common/errors';
 import * as savedFilterService from './saved-filter.service';
 
-const savedFilterSchema = z.object({
-  name: z.string().trim().min(1, 'Tên bộ lọc không được để trống').max(60),
+const baseSavedFilterSchema = z.object({
+  name: z.string().trim().min(1, 'Tên bộ lọc không được để trống').max(60).optional(),
+  filterName: z.string().trim().min(1, 'Tên bộ lọc không được để trống').max(60).optional(),
   categoryId: z.number().int().positive().nullable().optional(),
-  dietaryRegimeIds: z.array(z.number().int().positive()).optional().default([]),
+  dietaryRegimeIds: z.array(z.number().int().positive()).optional(),
+  dietaryIds: z.array(z.number().int().positive()).optional(),
+  excludedIngredientIds: z.array(z.number().int().positive()).optional().default([]),
   maxCookingTime: z.number().int().positive().nullable().optional(),
   minRating: z.number().min(0).max(5).nullable().optional(),
   excludeAllergies: z.boolean().optional().default(false),
-  sortBy: z.enum(['newest', 'rating', 'cooking_time']).nullable().optional(),
+  sortBy: z.enum(['newest', 'rating', 'cooking_time', 'cookingTime']).nullable().optional(),
   isDefault: z.boolean().optional().default(false),
 });
 
-const updateSavedFilterSchema = savedFilterSchema.partial();
+const savedFilterSchema = baseSavedFilterSchema.refine(
+  (d) => Boolean(d.name?.trim() || d.filterName?.trim()),
+  { message: 'Tên bộ lọc không được để trống' },
+);
+
+const updateSavedFilterSchema = baseSavedFilterSchema.partial();
+
+const normalizeFilterBody = (data: any) => ({
+  ...data,
+  ...(data.sortBy === 'cookingTime' ? { sortBy: 'cooking_time' } : {}),
+});
 
 // GET /api/v1/saved-filters
 export const getSavedFilters = async (req: AuthRequest, res: Response) => {
@@ -41,7 +54,10 @@ export const createSavedFilter = async (req: AuthRequest, res: Response) => {
   }
 
   const userId = req.user!.id;
-  const created = await savedFilterService.createSavedFilter(userId, parsed.data);
+  const created = await savedFilterService.createSavedFilter(
+    userId,
+    normalizeFilterBody(parsed.data),
+  );
 
   return res.status(201).json({
     success: true,
@@ -63,7 +79,11 @@ export const updateSavedFilter = async (req: AuthRequest, res: Response) => {
 
   const userId = req.user!.id;
   const filterId = String(req.params.id);
-  const updated = await savedFilterService.updateSavedFilter(userId, filterId, parsed.data);
+  const updated = await savedFilterService.updateSavedFilter(
+    userId,
+    filterId,
+    normalizeFilterBody(parsed.data),
+  );
 
   return res.status(200).json({
     success: true,

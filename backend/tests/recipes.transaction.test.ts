@@ -89,6 +89,46 @@ describe('Recipe Multi-table Transaction (Task FSA-15)', () => {
       ).rejects.toThrow('Danh sách nguyên liệu bị trùng lặp nguyên liệu.');
     });
 
+    it('4b. Cho phép tạo bản nháp (DRAFT) không có thumbnailUrl, nhưng chặn nếu đăng công khai (PUBLISHED) thiếu ảnh bìa', async () => {
+      await expect(
+        createRecipeTransaction(
+          { ...sampleCreateInput, thumbnailUrl: '', status: 'PUBLISHED' },
+          prismaMock as any,
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        errorCode: 'INVALID_INPUT',
+      });
+
+      prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'user-uuid-1' });
+      prismaMock.category.findUnique.mockResolvedValueOnce({ id: 1, name: 'Bữa chính' });
+      prismaMock.ingredient.findMany.mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+      prismaMock.dietaryRegime.findMany.mockResolvedValueOnce([{ id: 1 }]);
+      prismaMock.recipe.create.mockResolvedValueOnce({ id: 'rec-draft-1' });
+      prismaMock.recipeStep.createMany.mockResolvedValueOnce({ count: 2 });
+      prismaMock.recipeIngredient.createMany.mockResolvedValueOnce({ count: 2 });
+      prismaMock.recipeDietaryTag.createMany.mockResolvedValueOnce({ count: 1 });
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: 'rec-draft-1',
+        title: 'Bò Xào Húng Quế',
+        status: 'DRAFT',
+        thumbnailUrl: null,
+      });
+
+      const draft = await createRecipeTransaction(
+        { ...sampleCreateInput, thumbnailUrl: null, status: 'DRAFT' },
+        prismaMock as any,
+      );
+
+      expect(prismaMock.recipe.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          thumbnailUrl: null,
+          status: 'DRAFT',
+        }),
+      });
+      expect(draft.status).toBe('DRAFT');
+    });
+
     it('4. Rollback và ném lỗi INGREDIENT_NOT_FOUND nếu nguyên liệu không có trong từ điển', async () => {
       prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'user-uuid-1' });
       prismaMock.category.findUnique.mockResolvedValueOnce({ id: 1 });
@@ -148,6 +188,36 @@ describe('Recipe Multi-table Transaction (Task FSA-15)', () => {
       await expect(
         updateRecipeTransaction('rec-uuid-1', { authorId: 'user-uuid-1', title: 'Hack recipe' }, prismaMock as any),
       ).rejects.toThrow('Bạn không có quyền chỉnh sửa công thức của người khác.');
+    });
+
+    it('6b. Chặn user tạo/cập nhật với PENDING_REVIEW hoặc HIDDEN và chặn user sửa bài đang bị HIDDEN', async () => {
+      await expect(
+        createRecipeTransaction(
+          { ...sampleCreateInput, userRole: 'USER', status: 'PENDING_REVIEW' as any },
+          prismaMock as any,
+        ),
+      ).rejects.toMatchObject({ statusCode: 400, errorCode: 'VALIDATION_ERROR' });
+
+      await expect(
+        createRecipeTransaction(
+          { ...sampleCreateInput, userRole: 'USER', status: 'HIDDEN' },
+          prismaMock as any,
+        ),
+      ).rejects.toMatchObject({ statusCode: 403, errorCode: 'FORBIDDEN_RESOURCE' });
+
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: 'rec-hidden-1',
+        authorId: 'user-uuid-1',
+        status: 'HIDDEN',
+      });
+
+      await expect(
+        updateRecipeTransaction(
+          'rec-hidden-1',
+          { authorId: 'user-uuid-1', userRole: 'USER', title: 'Cố sửa bài bị ẩn', status: 'PUBLISHED' },
+          prismaMock as any,
+        ),
+      ).rejects.toMatchObject({ statusCode: 403, errorCode: 'FORBIDDEN_RESOURCE' });
     });
 
     it('7. Ném lỗi 404 RECIPE_NOT_FOUND nếu công thức không tồn tại', async () => {

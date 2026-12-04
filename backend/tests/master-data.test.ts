@@ -232,4 +232,15 @@ describe('Master Data APIs', () => {
     expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
   });
+
+  it('12. POST /api/v1/categories - Chặn 401 khi thiếu token và 403 với USER thường', async () => {
+    const unauthRes = await request(app).post('/api/v1/categories').send({ name: 'Món mới' });
+    expect(unauthRes.status).toBe(401);
+
+    const userRes = await request(app)
+      .post('/api/v1/categories')
+      .set(AUTH_HEADER)
+      .send({ name: 'Món mới' });
+    expect(userRes.status).toBe(403);
+  });
 });

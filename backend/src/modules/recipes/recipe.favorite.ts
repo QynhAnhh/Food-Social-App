@@ -24,7 +24,7 @@ export interface UserFavoriteRecipeItem {
   id: string;
   title: string;
   description: string | null;
-  thumbnailUrl: string;
+  thumbnailUrl: string | null;
   servings: number;
   cookingTime: number;
   averageRating: number;

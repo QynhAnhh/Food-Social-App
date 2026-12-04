@@ -62,27 +62,27 @@ recipesRouter.get(
 
 recipesRouter.post(
   '/',
-  optionalAuthenticate,
+  authenticate,
   asyncHandler(createRecipe),
 );
 
 recipesRouter.put(
   '/:id',
-  optionalAuthenticate,
+  authenticate,
   asyncHandler(updateRecipe),
 );
 
 // xóa công thức (chỉ tác giả hoặc admin)
 recipesRouter.delete(
   '/:id',
-  optionalAuthenticate,
+  authenticate,
   asyncHandler(deleteRecipe),
 );
 
-// Cập nhật trạng thái công thức (PUBLISHED, HIDDEN)
+// Cập nhật trạng thái công thức (PUBLISHED, DRAFT, hoặc HIDDEN cho ADMIN)
 recipesRouter.patch(
   '/:id/status',
-  optionalAuthenticate,
+  authenticate,
   asyncHandler(updateRecipeStatus),
 );
 

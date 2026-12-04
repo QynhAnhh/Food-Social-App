@@ -57,4 +57,92 @@ describe('Recipes APIs', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.errorCode).toBe('NOT_RECIPE_OWNER');
   });
+
+  it('4. GET /api/v1/recipes?authorId=... - Hỗ trợ lọc theo authorId và mặc định chỉ lấy PUBLISHED', async () => {
+    (prismaMock.recipe.findMany as jest.Mock).mockResolvedValueOnce([]);
+    (prismaMock.recipe.count as jest.Mock).mockResolvedValueOnce(0);
+
+    const res = await request(app).get('/api/v1/recipes?authorId=chef-uuid-2&page=1&limit=10');
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.recipe.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          authorId: 'chef-uuid-2',
+          status: 'PUBLISHED',
+        }),
+      }),
+    );
+  });
+
+  it('5. GET /api/v1/recipes/:id - Trả về 404 nếu công thức là DRAFT của người khác', async () => {
+    prismaMock.recipe.findUnique.mockResolvedValueOnce({
+      id: 'rec-draft-1',
+      authorId: 'other-user-uuid',
+      status: 'DRAFT',
+      title: 'Bản nháp bí mật',
+      description: null,
+      thumbnailUrl: null,
+      servings: 2,
+      cookingTime: 15,
+      averageRating: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      author: { id: 'other-user-uuid', nickname: 'other', fullName: 'Other', avatarUrl: null, bio: null },
+      category: { id: 1, name: 'Bữa chính', slug: 'bua-chinh', iconUrl: null },
+      dietaryTags: [],
+      ingredients: [],
+      steps: [],
+      _count: { ratings: 0, comments: 0, favoritedBy: 0 },
+    });
+
+    const res = await request(app).get('/api/v1/recipes/rec-draft-1').set(AUTH_HEADER);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('6. PUT /api/v1/recipes/:id - Trả về 401 nếu thiếu token xác thực', async () => {
+    const res = await request(app)
+      .put('/api/v1/recipes/rec-101')
+      .send({ title: 'Sửa lén không token' });
+
+    expect(res.status).toBe(401);
+  });
+
+  it('7. PATCH /api/v1/recipes/:id/status - Trả về 401 nếu thiếu token và 400 nếu truyền PENDING_REVIEW', async () => {
+    const unauthRes = await request(app)
+      .patch('/api/v1/recipes/rec-101/status')
+      .send({ status: 'HIDDEN' });
+    expect(unauthRes.status).toBe(401);
+
+    const invalidRes = await request(app)
+      .patch('/api/v1/recipes/rec-101/status')
+      .set(AUTH_HEADER)
+      .send({ status: 'PENDING_REVIEW' });
+    expect(invalidRes.status).toBe(400);
+  });
+
+  it('8. GET /api/v1/recipes - Hỗ trợ excludedIngredientIds và tìm kiếm cả tên nguyên liệu', async () => {
+    (prismaMock.recipe.findMany as jest.Mock).mockResolvedValueOnce([]);
+    (prismaMock.recipe.count as jest.Mock).mockResolvedValueOnce(0);
+
+    const res = await request(app).get('/api/v1/recipes?q=bò&excludedIngredientIds=7,10&sortBy=cookingTime');
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.recipe.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'PUBLISHED',
+          ingredients: { none: { ingredientId: { in: [7, 10] } } },
+          OR: expect.any(Array),
+        }),
+        orderBy: { cookingTime: 'asc' },
+      }),
+    );
+  });
+
+  it('9. DELETE /api/v1/recipes/:id - Trả về 401 nếu thiếu token xác thực', async () => {
+    const res = await request(app).delete('/api/v1/recipes/rec-101');
+    expect(res.status).toBe(401);
+  });
 });

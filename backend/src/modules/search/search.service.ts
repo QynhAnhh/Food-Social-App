@@ -57,6 +57,7 @@ export async function globalSearchService(
   // 1. Tìm kiếm công thức (recipes)
   if (type === 'all' || type === 'recipes') {
     const where: any = {
+      status: 'PUBLISHED',
       OR: [
         { title: { contains: q, mode: 'insensitive' } },
         { description: { contains: q, mode: 'insensitive' } },
@@ -144,6 +145,7 @@ export async function globalSearchService(
   // 2. Tìm kiếm người dùng / đầu bếp (users)
   if (type === 'all' || type === 'users') {
     const where: any = {
+      status: 'PUBLISHED',
       OR: [
         { nickname: { contains: q, mode: 'insensitive' } },
         { fullName: { contains: q, mode: 'insensitive' } },

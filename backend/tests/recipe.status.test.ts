@@ -112,4 +112,31 @@ describe('updateRecipeStatusService - Phân quyền trạng thái công thức',
     });
     expect(updated.status).toBe('PUBLISHED');
   });
+
+  it('6. Chặn chuyển từ DRAFT sang PUBLISHED nếu công thức chưa có thumbnailUrl', async () => {
+    prismaMock.recipe.findUnique.mockResolvedValueOnce({
+      id: 'rec-draft-no-img',
+      authorId,
+      status: 'DRAFT',
+      thumbnailUrl: null,
+    });
+
+    await expect(
+      updateRecipeStatusService('rec-draft-no-img', 'PUBLISHED', authorId, 'USER', prismaMock as any),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: ErrorCodes.INVALID_INPUT,
+    });
+
+    expect(prismaMock.recipe.update).not.toHaveBeenCalled();
+  });
+
+  it('7. Từ chối trạng thái PENDING_REVIEW không còn sử dụng (400)', async () => {
+    await expect(
+      updateRecipeStatusService('rec-1', 'PENDING_REVIEW' as any, authorId, 'USER', prismaMock as any),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: ErrorCodes.VALIDATION_ERROR,
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../../config/prisma';
-import { NotFoundError, ForbiddenError, ErrorCodes } from '../../common/errors';
+import { BadRequestError, NotFoundError, ForbiddenError, ErrorCodes } from '../../common/errors';
 import { deleteImageByUrl } from '../../common/services/storage.service';
 
 export * from './recipe.transaction';
@@ -9,6 +9,9 @@ export * from './recipe.filter';
 
 export interface GetRecipesOptions {
   currentUserId?: string;
+  currentUserRole?: string;
+  authorId?: string;
+  status?: string;
   page?: number;
   limit?: number;
   useDefaultFilter?: boolean | string;
@@ -17,10 +20,11 @@ export interface GetRecipesOptions {
   categoryId?: number;
   categorySlug?: string;
   dietaryRegimeIds?: number[];
+  excludedIngredientIds?: number[];
   maxCookingTime?: number;
   minRating?: number;
   excludeAllergies?: boolean;
-  sortBy?: 'newest' | 'rating' | 'cooking_time' | string;
+  sortBy?: 'newest' | 'rating' | 'cooking_time' | 'cookingTime' | string;
 }
 
 /**
@@ -58,7 +62,14 @@ export async function getRecipesList(
     ? String(options.categorySlug).trim()
     : undefined;
 
-  let dietaryRegimeIds: number[] = options.dietaryRegimeIds ?? defaultFilter?.dietaryRegimeIds ?? [];
+  let dietaryRegimeIds: number[] =
+    options.dietaryRegimeIds ??
+    defaultFilter?.dietaryRegimeIds ??
+    defaultFilter?.dietaryIds ??
+    [];
+
+  const excludedIngredientIds: number[] =
+    options.excludedIngredientIds ?? defaultFilter?.excludedIngredientIds ?? [];
 
   const maxCookingTime =
     options.maxCookingTime !== undefined
@@ -82,11 +93,41 @@ export async function getRecipesList(
   // Xây dựng điều kiện WHERE
   const where: Prisma.RecipeWhereInput = {};
 
+  if (options.authorId) {
+    where.authorId = options.authorId;
+  }
+
+  const isOwnRecipes = Boolean(
+    options.authorId && currentUserId && options.authorId === currentUserId,
+  );
+  const isAdmin = options.currentUserRole === 'ADMIN';
+  const requestedStatus = options.status ? String(options.status).trim().toUpperCase() : undefined;
+
+  if (requestedStatus && (isOwnRecipes || isAdmin)) {
+    if (
+      requestedStatus !== 'ALL' &&
+      ['DRAFT', 'PUBLISHED', 'HIDDEN'].includes(requestedStatus)
+    ) {
+      where.status = requestedStatus as any;
+    }
+  } else {
+    where.status = 'PUBLISHED';
+  }
+
   if (searchKeyword) {
-    where.title = {
-      contains: searchKeyword,
-      mode: 'insensitive',
-    };
+    where.OR = [
+      { title: { contains: searchKeyword, mode: 'insensitive' } },
+      { description: { contains: searchKeyword, mode: 'insensitive' } },
+      {
+        ingredients: {
+          some: {
+            ingredient: {
+              name: { contains: searchKeyword, mode: 'insensitive' },
+            },
+          },
+        },
+      },
+    ];
   }
 
   if (queryCategoryId && !Number.isNaN(queryCategoryId)) {
@@ -111,21 +152,23 @@ export async function getRecipesList(
     where.averageRating = { gte: minRating };
   }
 
-  // Loại trừ món chứa nguyên liệu user bị dị ứng
+  // Loại trừ món chứa nguyên liệu user bị dị ứng hoặc nằm trong excludedIngredientIds
+  let allergyIds: number[] = [];
   if (excludeAllergies && currentUserId) {
     const allergies = await db.userAllergy.findMany({
       where: { userId: currentUserId },
       select: { ingredientId: true },
     });
-    const allergyIds = allergies.map((a: any) => a.ingredientId);
+    allergyIds = allergies.map((a: any) => a.ingredientId);
+  }
 
-    if (allergyIds.length > 0) {
-      where.ingredients = {
-        none: {
-          ingredientId: { in: allergyIds },
-        },
-      };
-    }
+  const allExcludedIds = Array.from(new Set([...allergyIds, ...excludedIngredientIds]));
+  if (allExcludedIds.length > 0) {
+    where.ingredients = {
+      none: {
+        ingredientId: { in: allExcludedIds },
+      },
+    };
   }
 
   // Sắp xếp
@@ -136,7 +179,7 @@ export async function getRecipesList(
     orderBy = { updatedAt: 'desc' };
   } else if (sortBy === 'rating') {
     orderBy = { averageRating: 'desc' };
-  } else if (sortBy === 'cooking_time') {
+  } else if (sortBy === 'cooking_time' || sortBy === 'cookingTime') {
     orderBy = { cookingTime: 'asc' };
   }
 
@@ -245,6 +288,7 @@ export async function getRecipesList(
 export async function getRecipeDetail(
   recipeId: string,
   currentUserId?: string,
+  currentUserRole?: string,
   prismaClient: PrismaClient = defaultPrisma as any,
 ) {
   const db: any = prismaClient;
@@ -314,6 +358,18 @@ export async function getRecipeDetail(
     );
   }
 
+  if (
+    recipe.status &&
+    recipe.status !== 'PUBLISHED' &&
+    recipe.authorId !== currentUserId &&
+    currentUserRole !== 'ADMIN'
+  ) {
+    throw new NotFoundError(
+      'Công thức nấu ăn không tồn tại hoặc đã bị xóa.',
+      ErrorCodes.RECIPE_NOT_FOUND,
+    );
+  }
+
   let isFavorited = false;
   if (currentUserId) {
     const fav = await db.favoriteRecipe.findUnique({
@@ -335,6 +391,7 @@ export async function getRecipeDetail(
     servings: recipe.servings,
     cookingTime: recipe.cookingTime,
     averageRating: recipe.averageRating,
+    status: recipe.status,
     isFavorited,
     stats: {
       ratingsCount: recipe._count.ratings,
@@ -380,6 +437,10 @@ export async function deleteRecipeService(
 
   const recipe = await db.recipe.findUnique({
     where: { id: recipeId },
+    include: {
+      steps: { select: { imageUrl: true } },
+      comments: { select: { imageUrls: true } },
+    },
   });
 
   if (!recipe) {
@@ -410,22 +471,44 @@ export async function deleteRecipeService(
   if (recipe.thumbnailUrl) {
     void deleteImageByUrl(recipe.thumbnailUrl);
   }
+  if (Array.isArray(recipe.steps)) {
+    for (const step of recipe.steps) {
+      if (step?.imageUrl) {
+        void deleteImageByUrl(step.imageUrl);
+      }
+    }
+  }
+  if (Array.isArray(recipe.comments)) {
+    for (const comment of recipe.comments) {
+      if (Array.isArray(comment?.imageUrls)) {
+        for (const url of comment.imageUrls) {
+          void deleteImageByUrl(url);
+        }
+      }
+    }
+  }
 
   return { id: recipeId };
 }
 
 /**
- * Cập nhật trạng thái công thức (DRAFT, PENDING_REVIEW, PUBLISHED, HIDDEN)
- * - Tác giả chỉ được chuyển đổi các trạng thái của mình (như DRAFT <-> PUBLISHED)
- * - Công thức đã bị ADMIN ẩn (HIDDEN) thì chỉ ADMIN mới có quyền mở lại
+ * Cập nhật trạng thái công thức (DRAFT, PUBLISHED, HIDDEN)
+ * - Tác giả chỉ được chuyển đổi qua lại giữa DRAFT <-> PUBLISHED
+ * - Công thức đã bị ADMIN ẩn (HIDDEN) thì chỉ ADMIN mới có quyền sửa hoặc mở lại
  */
 export async function updateRecipeStatusService(
   recipeId: string,
-  status: 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'HIDDEN',
+  status: 'DRAFT' | 'PUBLISHED' | 'HIDDEN',
   userId?: string,
   userRole?: string,
   prismaClient: PrismaClient = defaultPrisma as any,
 ) {
+  if (!['DRAFT', 'PUBLISHED', 'HIDDEN'].includes(status)) {
+    throw new BadRequestError(
+      'Trạng thái công thức không hợp lệ (chỉ chấp nhận PUBLISHED, DRAFT hoặc HIDDEN cho quản trị viên).',
+      ErrorCodes.VALIDATION_ERROR,
+    );
+  }
   const db: any = prismaClient;
   const recipe = await db.recipe.findUnique({ where: { id: recipeId } });
   if (!recipe) {
@@ -445,6 +528,16 @@ export async function updateRecipeStatusService(
     throw new ForbiddenError(
       'Chỉ quản trị viên mới có quyền ẩn công thức. Vui lòng dùng trạng thái DRAFT để lưu nháp.',
       ErrorCodes.FORBIDDEN_RESOURCE,
+    );
+  }
+  if (
+    status === 'PUBLISHED' &&
+    recipe.thumbnailUrl !== undefined &&
+    (!recipe.thumbnailUrl || !recipe.thumbnailUrl.trim())
+  ) {
+    throw new BadRequestError(
+      'Công thức phải có ảnh bìa trước khi đăng công khai.',
+      ErrorCodes.INVALID_INPUT,
     );
   }
   return db.recipe.update({

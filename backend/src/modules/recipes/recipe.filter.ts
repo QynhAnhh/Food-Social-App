@@ -13,7 +13,7 @@ export interface FilterRecipesInput {
   minRating?: number; // (0-5)
   search?: string; // từ khóa tìm kiếm
   excludeAllergies?: boolean; // bật/tắt loại trừ dị ứng từ user_allergies (mặc định: true nếu có userId)
-  sortBy?: 'newest' | 'rating' | 'cookingTime' | 'title';
+  sortBy?: 'newest' | 'rating' | 'cookingTime' | 'cooking_time' | 'title';
   sortDirection?: 'asc' | 'desc'; // tăng dần | giảm dần
   page?: number;
   limit?: number;
@@ -23,7 +23,7 @@ export interface FilteredRecipeItem {
   id: string;
   title: string;
   description: string | null;
-  thumbnailUrl: string;  // link ảnh công thức
+  thumbnailUrl: string | null;  // link ảnh công thức
   servings: number;  // số khẩu phần
   cookingTime: number;
   averageRating: number;
@@ -123,7 +123,7 @@ export async function filterRecipesQuery(
   // hợp nhất danh sách dị ứng hệ thống và danh sách nguyên liệu loại trừ bổ sung từ bộ lọc cá nhân
   const allExcludedIds = Array.from(new Set([...allergyIngredientIds, ...excludedIngredientIds]));
 
-  const where: any = {};
+  const where: any = { status: 'PUBLISHED' };
 
   // lọc theo danh mục
   if (categoryId) {
@@ -177,13 +177,14 @@ export async function filterRecipesQuery(
   }
 
   // xác định quy tắc sắp xếp
-  const dir = sortDirection || (sortBy === 'cookingTime' ? 'asc' : 'desc');
+  const dir = sortDirection || (sortBy === 'cookingTime' || sortBy === 'cooking_time' ? 'asc' : 'desc');
   const orderBy: any = {};
   switch (sortBy) {
     case 'rating':
       orderBy.averageRating = dir;
       break;
     case 'cookingTime':
+    case 'cooking_time':
       orderBy.cookingTime = dir;
       break;
     case 'title':

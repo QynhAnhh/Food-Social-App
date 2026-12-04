@@ -28,12 +28,14 @@ export interface RecipeIngredientInput {
 
 export interface CreateRecipeTransactionInput {
   authorId: string;
+  userRole?: string;
   categoryId: number;
   title: string;
   description?: string | null;
-  thumbnailUrl: string;
+  thumbnailUrl?: string | null;
   cookingTime: number;
   servings?: number;
+  status?: 'DRAFT' | 'PUBLISHED' | 'HIDDEN';
   steps: RecipeStepInput[];
   ingredients: RecipeIngredientInput[];
   dietaryTagIds?: number[];
@@ -41,12 +43,14 @@ export interface CreateRecipeTransactionInput {
 
 export interface UpdateRecipeTransactionInput {
   authorId?: string; // Dùng để xác thực quyền sở hữu (NOT_RECIPE_OWNER)
+  userRole?: string;
   categoryId?: number;
   title?: string;
   description?: string | null;
-  thumbnailUrl?: string;
+  thumbnailUrl?: string | null;
   cookingTime?: number;
   servings?: number;
+  status?: 'DRAFT' | 'PUBLISHED' | 'HIDDEN';
   steps?: RecipeStepInput[];
   ingredients?: RecipeIngredientInput[];
   dietaryTagIds?: number[];
@@ -70,7 +74,24 @@ export async function createRecipeTransaction(
   if (!data.title || typeof data.title !== 'string' || !data.title.trim()) {
     throw new RecipeTransactionError('Tiêu đề công thức không được để trống.', ErrorCodes.INVALID_INPUT, 400);
   }
-  if (!data.thumbnailUrl) {
+  const targetStatus = (data.status || 'PUBLISHED') as string;
+  const isAdmin = data.userRole === 'ADMIN';
+  if (!['DRAFT', 'PUBLISHED', 'HIDDEN'].includes(targetStatus)) {
+    throw new RecipeTransactionError(
+      'Trạng thái công thức không hợp lệ (chỉ chấp nhận PUBLISHED hoặc DRAFT).',
+      ErrorCodes.VALIDATION_ERROR,
+      400,
+    );
+  }
+  if (targetStatus === 'HIDDEN' && !isAdmin) {
+    throw new RecipeTransactionError(
+      'Chỉ quản trị viên mới có quyền đặt trạng thái HIDDEN. Vui lòng dùng PUBLISHED hoặc DRAFT.',
+      ErrorCodes.FORBIDDEN_RESOURCE,
+      403,
+    );
+  }
+  const trimmedThumbnail = data.thumbnailUrl ? data.thumbnailUrl.trim() : null;
+  if (targetStatus === 'PUBLISHED' && !trimmedThumbnail) {
     throw new RecipeTransactionError('Ảnh đại diện công thức không được để trống.', ErrorCodes.INVALID_INPUT, 400);
   }
   if (typeof data.cookingTime !== 'number' || data.cookingTime <= 0) {
@@ -139,10 +160,10 @@ export async function createRecipeTransaction(
         categoryId: data.categoryId,
         title: data.title.trim(),
         description: data.description ? data.description.trim() : null,
-        thumbnailUrl: data.thumbnailUrl,
+        thumbnailUrl: trimmedThumbnail,
         cookingTime: data.cookingTime,
         servings: data.servings && data.servings > 0 ? data.servings : 2,
-        status: (data as any).status || 'PUBLISHED',
+        status: targetStatus as 'DRAFT' | 'PUBLISHED' | 'HIDDEN',
       },
     });
 
@@ -226,6 +247,14 @@ export async function updateRecipeTransaction(
     throw new RecipeTransactionError('Thiếu mã công thức (recipeId).', ErrorCodes.INVALID_INPUT, 400);
   }
 
+  if (data.status !== undefined && !['DRAFT', 'PUBLISHED', 'HIDDEN'].includes(data.status)) {
+    throw new RecipeTransactionError(
+      'Trạng thái công thức không hợp lệ (chỉ chấp nhận PUBLISHED hoặc DRAFT).',
+      ErrorCodes.VALIDATION_ERROR,
+      400,
+    );
+  }
+
   // Kiểm tra hợp lệ nếu có cập nhật steps
   if (data.steps !== undefined) {
     if (!Array.isArray(data.steps) || data.steps.length === 0) {
@@ -257,9 +286,27 @@ export async function updateRecipeTransaction(
       throw new RecipeTransactionError('Công thức không tồn tại hoặc đã bị xóa.', ErrorCodes.RECIPE_NOT_FOUND, 404);
     }
 
+    const isAdmin = data.userRole === 'ADMIN';
+
     // kiểm tra quyền sở hữu (nếu có truyền authorId yêu cầu)
-    if (data.authorId && existingRecipe.authorId !== data.authorId) {
+    if (data.authorId && existingRecipe.authorId !== data.authorId && !isAdmin) {
       throw new RecipeTransactionError('Bạn không có quyền chỉnh sửa công thức của người khác.', ErrorCodes.NOT_RECIPE_OWNER, 403);
+    }
+
+    if (existingRecipe.status === 'HIDDEN' && !isAdmin) {
+      throw new RecipeTransactionError(
+        'Công thức này đã bị quản trị viên ẩn, bạn không thể chỉnh sửa hoặc thay đổi trạng thái.',
+        ErrorCodes.FORBIDDEN_RESOURCE,
+        403,
+      );
+    }
+
+    if (data.status === 'HIDDEN' && !isAdmin) {
+      throw new RecipeTransactionError(
+        'Chỉ quản trị viên mới có quyền ẩn công thức. Vui lòng dùng trạng thái DRAFT để lưu nháp.',
+        ErrorCodes.FORBIDDEN_RESOURCE,
+        403,
+      );
     }
 
     // kiểm tra danh mục mới (nếu có cập nhật)
@@ -296,13 +343,30 @@ export async function updateRecipeTransaction(
     }
 
     // cập nhật bảng chính Recipe
+    const nextStatus = data.status || existingRecipe.status || 'PUBLISHED';
+    const nextThumbnail =
+      data.thumbnailUrl !== undefined
+        ? data.thumbnailUrl
+          ? data.thumbnailUrl.trim()
+          : null
+        : existingRecipe.thumbnailUrl;
+
+    if (nextStatus === 'PUBLISHED' && nextThumbnail !== undefined && !nextThumbnail) {
+      throw new RecipeTransactionError(
+        'Công thức công khai bắt buộc phải có ảnh đại diện.',
+        ErrorCodes.INVALID_INPUT,
+        400,
+      );
+    }
+
     const recipeUpdatePayload: Record<string, any> = {};
     if (data.title !== undefined) recipeUpdatePayload.title = data.title.trim();
     if (data.description !== undefined) recipeUpdatePayload.description = data.description ? data.description.trim() : null;
-    if (data.thumbnailUrl !== undefined) recipeUpdatePayload.thumbnailUrl = data.thumbnailUrl;
+    if (data.thumbnailUrl !== undefined) recipeUpdatePayload.thumbnailUrl = nextThumbnail;
     if (data.cookingTime !== undefined) recipeUpdatePayload.cookingTime = data.cookingTime;
     if (data.servings !== undefined) recipeUpdatePayload.servings = data.servings;
     if (data.categoryId !== undefined) recipeUpdatePayload.categoryId = data.categoryId;
+    if (data.status !== undefined) recipeUpdatePayload.status = data.status;
 
     if (Object.keys(recipeUpdatePayload).length > 0) {
       await tx.recipe.update({

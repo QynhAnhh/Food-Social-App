@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate } from '../../common/middlewares/auth.middleware';
+import { authenticate, requireAdmin } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
 import {
   getCategories,
@@ -23,16 +23,16 @@ import {
 // router cho categories
 export const categoriesRouter = Router();
 categoriesRouter.get('/', asyncHandler(getCategories));
-categoriesRouter.post('/', asyncHandler(createCategory));
-categoriesRouter.put('/:id', asyncHandler(updateCategory));
-categoriesRouter.delete('/:id', asyncHandler(deleteCategory));
+categoriesRouter.post('/', authenticate, requireAdmin, asyncHandler(createCategory));
+categoriesRouter.put('/:id', authenticate, requireAdmin, asyncHandler(updateCategory));
+categoriesRouter.delete('/:id', authenticate, requireAdmin, asyncHandler(deleteCategory));
 
 // router cho dietary-regimes
 export const dietaryRegimesRouter = Router();
 dietaryRegimesRouter.get('/', asyncHandler(getDietaryRegimes));
-dietaryRegimesRouter.post('/', asyncHandler(createDietaryRegime));
-dietaryRegimesRouter.put('/:id', asyncHandler(updateDietaryRegime));
-dietaryRegimesRouter.delete('/:id', asyncHandler(deleteDietaryRegime));
+dietaryRegimesRouter.post('/', authenticate, requireAdmin, asyncHandler(createDietaryRegime));
+dietaryRegimesRouter.put('/:id', authenticate, requireAdmin, asyncHandler(updateDietaryRegime));
+dietaryRegimesRouter.delete('/:id', authenticate, requireAdmin, asyncHandler(deleteDietaryRegime));
 
 // router cho ingredients
 export const ingredientsRouter = Router();
@@ -41,6 +41,6 @@ ingredientsRouter.get('/unverified', authenticate, asyncHandler(getUnverifiedIng
 ingredientsRouter.get('/', asyncHandler(getIngredients));
 ingredientsRouter.post('/', authenticate, asyncHandler(createCustomIngredient));
 ingredientsRouter.patch('/:id/verify', authenticate, asyncHandler(verifyIngredient));
-ingredientsRouter.put('/:id', asyncHandler(updateIngredient));
-ingredientsRouter.delete('/:id', asyncHandler(deleteIngredient));
+ingredientsRouter.put('/:id', authenticate, requireAdmin, asyncHandler(updateIngredient));
+ingredientsRouter.delete('/:id', authenticate, requireAdmin, asyncHandler(deleteIngredient));
 ingredientsRouter.get('/:id', asyncHandler(getIngredientById));
