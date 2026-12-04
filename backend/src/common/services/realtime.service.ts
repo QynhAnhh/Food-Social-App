@@ -67,6 +67,7 @@ export const syncUserLiveNotification = async (
   notification: {
     id: string;
     type: string;
+    referenceId?: string | null;
     title: string;
     body: string;
     createdAt?: Date | string;
@@ -79,6 +80,7 @@ export const syncUserLiveNotification = async (
     await ref.set({
       id: notification.id,
       type: notification.type,
+      referenceId: notification.referenceId ?? null,
       title: notification.title,
       body: notification.body,
       createdAt: notification.createdAt

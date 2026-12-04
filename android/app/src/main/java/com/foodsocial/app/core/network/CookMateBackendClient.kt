@@ -1094,9 +1094,11 @@ object CookMateBackendClient {
                         val body = obj.optString("body", "")
                         if (obj.optBoolean("isRead", false)) readIds += id
                         val createdAt = parseIsoTimestamp(obj.optString("createdAt"))
+                        val type = obj.optString("type")
                         val extraData = obj.optJSONObject("data")
+                        val referenceId = obj.optString("referenceId").takeIf { it.isNotBlank() && it != "null" }
                         val targetRecipeId = extraData?.optString("recipeId")?.takeIf { it.isNotBlank() && it != "null" }
-                            ?: obj.optString("referenceId").takeIf { it.isNotBlank() && it != "null" }
+                            ?: referenceId.takeIf { type == "NEW_RATING" || type == "NEW_COMMENT" }
                         items += SampleNotification(
                             id = id,
                             title = title,

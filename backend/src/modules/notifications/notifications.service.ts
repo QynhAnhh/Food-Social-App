@@ -68,6 +68,7 @@ export const notifyUser = async (payload: NotifyUserPayload): Promise<void> => {
       data: {
         notificationId: notification.id,
         type: payload.type,
+        ...(referenceId ? { referenceId } : {}),
         ...(payload.data ?? {}),
       },
       android: {
