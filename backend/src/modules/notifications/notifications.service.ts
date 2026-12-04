@@ -7,6 +7,7 @@ export interface NotifyUserPayload {
   recipientId: string;
   actorId?: string;
   type: NotificationType;
+  referenceId?: string;
   title: string;
   body: string;
   data?: Record<string, string>;
@@ -23,12 +24,21 @@ export const notifyUser = async (payload: NotifyUserPayload): Promise<void> => {
       return;
     }
 
+    const referenceId =
+      payload.referenceId ??
+      payload.data?.recipeId ??
+      payload.data?.commentId ??
+      payload.data?.followerId ??
+      payload.actorId ??
+      null;
+
     // lưu lịch sử thông báo vào DB
     const notification = await prisma.notification.create({
       data: {
         recipientId: payload.recipientId,
         actorId: payload.actorId ?? null,
         type: payload.type,
+        referenceId,
         title: payload.title,
         body: payload.body,
         data: (payload.data ?? {}) as Prisma.InputJsonValue,

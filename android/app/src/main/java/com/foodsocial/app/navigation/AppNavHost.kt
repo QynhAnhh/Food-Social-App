@@ -26,9 +26,15 @@ import androidx.navigation.compose.rememberNavController
 import com.foodsocial.app.core.designsystem.CookMateBottomBar
 import com.foodsocial.app.core.designsystem.RecipeEmpty
 import com.foodsocial.app.core.designsystem.RecipeHeader
-import com.foodsocial.app.data.local.sampleRecipes
-import com.foodsocial.app.data.local.sampleIngredients
+import com.foodsocial.app.core.firebase.FcmNotificationHelper
+import com.foodsocial.app.core.firebase.FirebaseAuthManager
+import com.foodsocial.app.core.firebase.FirebaseTelemetry
+import com.foodsocial.app.core.firebase.RealtimeFavoritesManager
+import com.foodsocial.app.core.firebase.RemoteConfigManager
+import com.foodsocial.app.core.network.CookMateBackendClient
+import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.Recipe
+import com.foodsocial.app.domain.model.RecipeStatus
 import com.foodsocial.app.domain.model.ShoppingItem
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
@@ -38,7 +44,6 @@ import com.foodsocial.app.features.auth.OnboardingScreen
 import com.foodsocial.app.features.auth.SplashScreen
 import com.foodsocial.app.features.profile.PublicCook
 import com.foodsocial.app.features.profile.PublicCookScreen
-import com.foodsocial.app.features.profile.sampleCooks
 import com.foodsocial.app.features.profile.publishedRecipes
 import com.foodsocial.app.features.profile.toggleFollow
 import com.foodsocial.app.features.feed.*
@@ -46,7 +51,7 @@ import com.foodsocial.app.features.feed.HomeRecipeSection
 import com.foodsocial.app.features.feed.RecipeCategoriesScreen
 import com.foodsocial.app.features.notification.NotificationScreen
 import com.foodsocial.app.features.notification.NotificationTarget
-import com.foodsocial.app.features.notification.sampleNotifications
+import com.foodsocial.app.features.notification.SampleNotification
 import com.foodsocial.app.features.profile.EditProfileScreen
 import com.foodsocial.app.features.profile.AllergiesScreen
 import com.foodsocial.app.features.profile.AllergyIngredient
@@ -138,8 +143,20 @@ private fun CookMateNavigation(
     var nickname by rememberSaveable { mutableStateOf<String?>(null) }
     var bio by rememberSaveable { mutableStateOf<String?>(null) }
     var allergyIds by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
-    val allergyCatalog = remember {
-        sampleIngredients.mapNotNull { item -> item.catalogId?.let { AllergyIngredient(it, item.name) } }
+    var dbRecipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
+    var dbRecipeDetails by remember { mutableStateOf<Map<String, Recipe>>(emptyMap()) }
+    var dbIngredients by remember { mutableStateOf<List<Ingredient>>(emptyList()) }
+    var dbCategories by remember { mutableStateOf<List<com.foodsocial.app.core.network.RemoteCategory>>(emptyList()) }
+    var dbDietaryRegimes by remember { mutableStateOf<List<com.foodsocial.app.core.network.RemoteDietaryRegime>>(emptyList()) }
+    var dbCooks by remember { mutableStateOf<List<PublicCook>>(emptyList()) }
+    var dbNotifications by remember { mutableStateOf<List<SampleNotification>>(emptyList()) }
+    var currentBackendUserId by rememberSaveable { mutableStateOf<String?>(null) }
+    var recipesLoading by remember { mutableStateOf(false) }
+    var recipesError by remember { mutableStateOf<String?>(null) }
+    var recipesPage by remember { mutableIntStateOf(1) }
+    var recipesTotalPages by remember { mutableIntStateOf(1) }
+    val allergyCatalog = remember(dbIngredients) {
+        dbIngredients.mapNotNull { item -> item.catalogId?.let { AllergyIngredient(it, item.name) } }
             .sortedByDescending { it.name in commonAllergenNames }
     }
     val context = LocalContext.current
@@ -154,9 +171,6 @@ private fun CookMateNavigation(
     val recipeAccount = accountKey.takeUnless { guest }
     val viewerId = recipeAccount?.let { "local-$it" }
     val profileName = displayName ?: guestDisplayName
-    val communityStore = remember(context) {
-        CommunityStore(context.getSharedPreferences("cookmate-community", Context.MODE_PRIVATE))
-    }
     val previousCooks = remember(context) {
         context.getSharedPreferences("cookmate-community-authors", Context.MODE_PRIVATE)
     }
@@ -174,46 +188,139 @@ private fun CookMateNavigation(
                 profile.getString("avatarUri", null))
         }
     }
-    val cooks = sampleCooks + otherCooks + listOfNotNull(viewerId?.let {
+    val cooks = (dbCooks + otherCooks + listOfNotNull(viewerId?.let {
         PublicCook(it, nickname.orEmpty(), profileName.orEmpty(), bio.orEmpty(), 0, 0, avatarUri)
-    })
+    })).distinctBy { it.id }
     var followedAuthors by remember(profilePrefs, viewerId) {
-        val initial = if (recipeAccount == "bep_nha") {
-            sampleRecipes.filter { it.followedAuthor }.mapNotNull { it.authorId }.toSet()
-        } else emptySet()
-        mutableStateOf(profilePrefs.getStringSet("followedAuthorIds", initial).orEmpty().toSet())
+        mutableStateOf(profilePrefs.getStringSet("followedAuthorIds", emptySet()).orEmpty().toSet())
     }
     val myRecipes = personal.recipesFor(recipeAccount)
-    val notifications = remember { sampleNotifications() }
+    val notifications = dbNotifications
     var readNotifications by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var favoriteIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var fridge by rememberSaveable(stateSaver = FridgeInventory.saver) {
         mutableStateOf(FridgeInventory())
     }
     val favorites = favoriteIds.toSet()
-    val originals = (personal.recipes + sampleRecipes).associateBy(Recipe::id)
-    val shares = communityStore.posts.recipeShares()
-    val sharedRecipes = shares.mapNotNull { post ->
-        val original = (originals[post.recipeId] ?: post.sourceSnapshot)?.takeIf { it.isPublic || it.authorId == post.authorId }
-        val author = cooks.firstOrNull { it.id == post.authorId }
-        if (original == null || author == null) null else original.copy(
-            id = "shared-${post.id}", authorId = author.id, author = author.name,
-            localPhotoUri = post.photo ?: original.localPhotoUri, isPublic = !post.draft,
-            description = listOf("Công thức gốc: ${original.title} · ${original.author}", post.caption,
-                original.description).filter(String::isNotBlank).joinToString("\n\n"),
-            createdAt = post.date,
-        )
+    val hydratedDbRecipes = remember(dbRecipes, dbRecipeDetails) {
+        dbRecipes.map { base -> dbRecipeDetails[base.id] ?: base }
     }
-    val allRecipes = (myRecipes.filter { it.isPublic } + sharedRecipes.filter { it.isPublic } + sampleRecipes)
+    val allRecipes = (myRecipes.filter { it.effectiveStatus == RecipeStatus.PUBLISHED } + hydratedDbRecipes)
         .distinctBy(Recipe::id).map(personal.interactions::reviewed)
     val allergyNames = allergyCatalog.filter { it.id in allergyIds }.map { it.name }
     val allergyKeys = allergyNames.map(::ingredientKey).toSet()
-    val recipesById = (personal.recipes.filter { it.isPublic || it.authorId == viewerId } + allRecipes).associateBy(Recipe::id)
+    val recipesById = (personal.recipes.filter { it.effectiveStatus == RecipeStatus.PUBLISHED || it.authorId == viewerId } + allRecipes).associateBy(Recipe::id)
     var afterDiscard by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var isGoogleSigningIn by remember { mutableStateOf(false) }
+    val remoteConfig by RemoteConfigManager.config.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var loginRequired by remember { mutableStateOf(false) }
+
+    fun loadInitialDbData(resetPage: Boolean = true) {
+        scope.launch {
+            recipesLoading = true
+            recipesError = null
+            val targetPage = if (resetPage) 1 else recipesPage + 1
+            val idToken = FirebaseAuthManager.getFreshIdToken()
+            CookMateBackendClient.fetchRecipes(
+                page = targetPage,
+                limit = remoteConfig.feedPageSize.coerceAtLeast(10),
+                idToken = idToken,
+            ).onSuccess { bundle ->
+                recipesPage = bundle.page
+                recipesTotalPages = bundle.totalPages
+                dbRecipes = if (resetPage) bundle.recipes else (dbRecipes + bundle.recipes).distinctBy { it.id }
+                dbCooks = (dbCooks + bundle.cooks).distinctBy { it.id }
+            }.onFailure { err ->
+                recipesError = "Không thể kết nối Backend API (${err.message ?: "Lỗi mạng"})."
+            }
+            if (resetPage) {
+                CookMateBackendClient.fetchStandardIngredients(limit = 200).onSuccess { items ->
+                    dbIngredients = items
+                }
+                CookMateBackendClient.fetchCategories().onSuccess { cats ->
+                    dbCategories = cats
+                }
+                CookMateBackendClient.fetchDietaryRegimes().onSuccess { diets ->
+                    dbDietaryRegimes = diets
+                }
+            }
+            recipesLoading = false
+        }
+    }
+
+    // Nạp dữ liệu thật từ PostgreSQL DB qua Backend API
+    LaunchedEffect(Unit) {
+        loadInitialDbData(resetPage = true)
+    }
+
+    // Đồng bộ danh sách yêu thích, giỏ đi chợ, dị ứng, bộ lọc & thông báo từ DB khi người dùng đã đăng nhập Firebase
+    LaunchedEffect(accountKey) {
+        val idToken = FirebaseAuthManager.getFreshIdToken() ?: return@LaunchedEffect
+        CookMateBackendClient.fetchFavoriteRecipeIds(idToken).onSuccess { ids ->
+            favoriteIds = ArrayList(ids)
+        }
+        CookMateBackendClient.fetchNotifications(idToken).onSuccess { bundle ->
+            dbNotifications = bundle.items
+            readNotifications = ArrayList(bundle.readIds)
+        }
+        CookMateBackendClient.fetchShoppingList(idToken).onSuccess { remoteShopping ->
+            personal.replaceShopping(remoteShopping)
+        }
+        CookMateBackendClient.fetchMyAllergies(idToken).onSuccess { remoteAllergyIds ->
+            allergyIds = ArrayList(remoteAllergyIds)
+            profilePrefs.edit().putStringSet("allergies", remoteAllergyIds.map(Int::toString).toSet()).apply()
+        }
+        CookMateBackendClient.fetchSavedFilters(idToken).onSuccess { remoteFilters ->
+            filterStore.replacePresetsFromRemote(remoteFilters)
+        }
+    }
+
+    // Gắn đồng bộ 2 chiều cho Saved Filters khi đã đăng nhập
+    LaunchedEffect(filterStore, accountKey) {
+        if (guest) {
+            filterStore.onRemoteCreate = null
+            filterStore.onRemoteUpdate = null
+            filterStore.onRemoteDelete = null
+        } else {
+            filterStore.onRemoteCreate = { localPreset ->
+                scope.launch {
+                    val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                    CookMateBackendClient.createSavedFilter(
+                        name = localPreset.name,
+                        filters = localPreset.filters,
+                        isDefault = localPreset.isDefault,
+                        idToken = token,
+                    ).onSuccess { created ->
+                        filterStore.rebindPresetId(localPreset.id, created.id)
+                    }
+                }
+            }
+            filterStore.onRemoteUpdate = { updatedPreset ->
+                scope.launch {
+                    val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                    CookMateBackendClient.updateSavedFilter(updatedPreset, token)
+                    if (updatedPreset.isDefault) {
+                        CookMateBackendClient.setDefaultSavedFilter(updatedPreset.id, token)
+                    }
+                }
+            }
+            filterStore.onRemoteDelete = { presetId ->
+                scope.launch {
+                    val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                    CookMateBackendClient.deleteSavedFilter(presetId, token)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(route) {
+        if (!route.isNullOrBlank()) {
+            FirebaseTelemetry.logScreenView(route)
+        }
+    }
 
     fun notify(message: String) {
         snackbar.currentSnackbarData?.dismiss()
@@ -227,6 +334,13 @@ private fun CookMateNavigation(
             if (saved) favoriteIds + recipe.id else favoriteIds - recipe.id,
         )
         notify(if (saved) "Đã lưu ${recipe.title}" else "Đã bỏ lưu ${recipe.title}")
+        FirebaseTelemetry.logEvent(
+            "recipe_favorite_toggle",
+            mapOf("recipe_id" to recipe.id, "saved" to saved),
+        )
+        scope.launch {
+            RealtimeFavoritesManager.toggleFavoriteRemote(recipe.id)
+        }
     }
 
     fun openCook(id: String) {
@@ -236,8 +350,17 @@ private fun CookMateNavigation(
     fun changeFollow(id: String) {
         if (viewerId == null) { loginRequired = true }
         else {
+            val willFollow = id !in followedAuthors
             followedAuthors = toggleFollow(followedAuthors, viewerId, id)
             profilePrefs.edit().putStringSet("followedAuthorIds", followedAuthors).apply()
+            FirebaseTelemetry.logEvent(
+                "follow_chef",
+                mapOf("target_user_id" to id, "following" to willFollow),
+            )
+            scope.launch {
+                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                CookMateBackendClient.toggleFollowUser(id, willFollow, token)
+            }
         }
     }
 
@@ -248,6 +371,18 @@ private fun CookMateNavigation(
     }
 
     fun openRecipe(recipe: Recipe, source: AppDestination = AppDestination.Home) {
+        FirebaseTelemetry.logEvent(
+            "recipe_view",
+            mapOf("recipe_id" to recipe.id, "source_tab" to source.route),
+        )
+        if (recipe.id !in dbRecipeDetails && !recipe.id.startsWith("local-") && !recipe.id.startsWith("shared-")) {
+            scope.launch {
+                val idToken = FirebaseAuthManager.getFreshIdToken()
+                CookMateBackendClient.fetchRecipeDetail(recipe.id, idToken).onSuccess { detail ->
+                    dbRecipeDetails = dbRecipeDetails + (detail.id to detail)
+                }
+            }
+        }
         navController.navigate("${AppDestination.RecipeDetail.route}/${recipe.id}?tab=${source.route}") {
             launchSingleTop = true
         }
@@ -303,6 +438,13 @@ private fun CookMateNavigation(
         avatar = SampleAvatar.entries.firstOrNull { it.name == prefs.getString("avatar", null) } ?: SampleAvatar.Chef
         avatarUri = prefs.getString("avatarUri", null)
         allergyIds = ArrayList(prefs.getStringSet("allergies", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() })
+        FirebaseTelemetry.setUserProfile(
+            userId = if (name == null) null else accountKey,
+            accountType = if (name == null) "guest" else "authenticated",
+        )
+        if (name != null) {
+            scope.launch { FcmNotificationHelper.syncCurrentFcmToken() }
+        }
         navController.replaceFrom(AppDestination.Login, AppDestination.Home)
     }
 
@@ -312,6 +454,7 @@ private fun CookMateNavigation(
     }
 
     fun signOut() {
+        scope.launch { FirebaseAuthManager.signOut() }
         accountKey = GuestAccount
         displayName = null
         nickname = null
@@ -323,12 +466,19 @@ private fun CookMateNavigation(
         favoriteIds = arrayListOf()
         fridge = FridgeInventory()
         personal.reset(keepPublishedRecipes = true)
+        dbNotifications = emptyList()
         readNotifications = arrayListOf()
         returnToLogin()
     }
 
     fun markRead(id: String) {
-        if (id !in readNotifications) readNotifications = ArrayList(readNotifications + id)
+        if (id !in readNotifications) {
+            readNotifications = ArrayList(readNotifications + id)
+            scope.launch {
+                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                CookMateBackendClient.markNotificationRead(id, token)
+            }
+        }
     }
 
     fun editAllergies() {
@@ -352,6 +502,28 @@ private fun CookMateNavigation(
         confirmButton = { TextButton(onClick = { loginRequired = false; returnToLogin() }) { Text("Đăng nhập") } },
         dismissButton = { TextButton(onClick = { loginRequired = false }) { Text("Để sau") } },
     )
+    if (remoteConfig.maintenanceMode) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            ) {
+                Text("Hệ thống đang bảo trì", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    remoteConfig.homeBannerText.ifBlank {
+                        "CookMate đang được nâng cấp để phục vụ tốt hơn. Vui lòng quay lại sau ít phút."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = { scope.launch { RemoteConfigManager.fetchAndActivate() } }) {
+                    Text("Kiểm tra lại")
+                }
+            }
+        }
+        return
+    }
+
     Scaffold(
         containerColor = when (route) {
             null, AppDestination.Splash.route, AppDestination.Onboarding.route, AppDestination.Login.route ->
@@ -381,14 +553,33 @@ private fun CookMateNavigation(
             }
             composable(AppDestination.Login.route) {
                 LoginScreen(
-                    onGoogleLoginClick = { navController.open(AppDestination.ProfileSetup) },
-                    onReturningSampleClick = {
-                        nickname = "bep_nha"
-                        bio = "Thử món mới mỗi tuần."
-                        enterHome("Bếp nhà")
-                        notify("Đã mở phiên CookMate mẫu")
+                    isSigningIn = isGoogleSigningIn,
+                    onGuestClick = {
+                        FirebaseTelemetry.logEvent("guest_continue")
+                        enterHome(null)
                     },
-                    onGuestClick = { enterHome(null) },
+                    onGoogleLoginClick = {
+                        if (isGoogleSigningIn) return@LoginScreen
+                        isGoogleSigningIn = true
+                        scope.launch {
+                            val result = FirebaseAuthManager.signInWithGoogle(context)
+                            isGoogleSigningIn = false
+                            result.onSuccess { signedIn ->
+                                currentBackendUserId = signedIn.backendUserId ?: signedIn.uid
+                                avatarUri = signedIn.avatarUrl
+                                if (signedIn.requireNicknameSetup || signedIn.nickname.isNullOrBlank()) {
+                                    displayName = signedIn.fullName
+                                    navController.open(AppDestination.ProfileSetup)
+                                } else {
+                                    nickname = signedIn.nickname
+                                    enterHome(signedIn.fullName)
+                                    notify("Chào mừng ${signedIn.fullName}!")
+                                }
+                            }.onFailure { err ->
+                                notify(err.message ?: "Không thể đăng nhập Google. Vui lòng thử lại.")
+                            }
+                        }
+                    },
                 )
             }
             composable(AppDestination.ProfileSetup.route) {
@@ -396,7 +587,17 @@ private fun CookMateNavigation(
                     onComplete = { fullName, newNickname ->
                         nickname = newNickname
                         enterHome(fullName)
-                        notify("Đã thiết lập hồ sơ mẫu")
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            CookMateBackendClient.updateUserProfile(
+                                fullName = fullName,
+                                nickname = newNickname,
+                                bio = null,
+                                avatarUrl = null,
+                                idToken = token,
+                            )
+                        }
+                        notify("Đã thiết lập hồ sơ thành công")
                     },
                     onBack = { navController.popBackStack() },
                 )
@@ -422,6 +623,13 @@ private fun CookMateNavigation(
                     onOpenAuthor = ::openAuthor,
                     onOpenRecipe = { openRecipe(it) },
                     onToggleFavorite = ::toggleFavorite,
+                    homeBannerText = remoteConfig.homeBannerText,
+                    feedPageSize = remoteConfig.feedPageSize,
+                    isLoadingRemote = recipesLoading,
+                    remoteError = recipesError,
+                    onRetryRemote = { loadInitialDbData(resetPage = true) },
+                    hasMoreRecipes = recipesPage < recipesTotalPages,
+                    onLoadMoreRecipes = { loadInitialDbData(resetPage = false) },
                 )
             }
             composable(AppDestination.AiAssistant.route) { entry ->
@@ -469,6 +677,7 @@ private fun CookMateNavigation(
                         onBack = { navController.popBackStack() },
                         onFollow = { changeFollow(cook.id) },
                         onRecipe = { navController.navigate("${AppDestination.RecipeDetail.route}/${it.id}?tab=public-profile") },
+                        onOpenCook = ::openCook,
                     )
                 } else MissingRecipe { navController.popBackStack() }
             }
@@ -510,20 +719,50 @@ private fun CookMateNavigation(
                             }
                         },
                         feedback = {
-                            RecipeFeedback(recipe, accountKey.takeUnless { guest }, profileName, avatar, avatarUri,
-                                personal.interactions, onLogin = { loginRequired = true })
+                            RecipeFeedback(
+                                recipe = recipe,
+                                account = accountKey.takeUnless { guest },
+                                displayName = profileName,
+                                avatar = avatar,
+                                avatarUri = avatarUri,
+                                interactions = personal.interactions,
+                                onLogin = { loginRequired = true },
+                                currentUserId = currentBackendUserId,
+                                onNotify = ::notify,
+                            )
                         },
-                        onShopping = shopping@{
+                        onReportRecipe = if (guest) null else { reason, details ->
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken()
+                                if (token != null) {
+                                    CookMateBackendClient.reportRecipe(recipe.id, reason, details, token)
+                                        .onSuccess { notify("Đã gửi báo cáo công thức tới quản trị viên.") }
+                                        .onFailure { notify("Không thể gửi báo cáo công thức.") }
+                                } else {
+                                    notify("Vui lòng đăng nhập Google để báo cáo vi phạm.")
+                                }
+                            }
+                        },
+                        onShopping = shopping@{ multiplier ->
                             if (guest) { loginRequired = true; return@shopping }
-                            val plan = planRecipeShopping(recipe, fridge.ingredients)
+                            val plan = planRecipeShopping(recipe, fridge.ingredients, servingsMultiplier = multiplier)
                             if (plan.items.isNotEmpty()) {
                                 personal.addShopping(plan.items)
                                 navController.open(AppDestination.ShoppingList)
                             }
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.addRecipeToShoppingList(recipe.id, multiplier, token)
+                                    .onSuccess {
+                                        CookMateBackendClient.fetchShoppingList(token).onSuccess { remote ->
+                                            personal.replaceShopping(remote)
+                                        }
+                                    }
+                            }
                             notify(when {
                                 plan.uncheckedCount > 0 -> "Có ${plan.uncheckedCount} nguyên liệu cần kiểm tra định lượng hoặc đơn vị."
                                 plan.items.isEmpty() -> "Tủ lạnh đã đủ nguyên liệu."
-                                else -> "Đã thêm nguyên liệu còn thiếu vào danh sách mua sắm."
+                                else -> "Đã thêm nguyên liệu (${multiplier}x) vào danh sách mua sắm."
                             })
                         },
                     )
@@ -535,18 +774,13 @@ private fun CookMateNavigation(
                     MissingRecipe { navController.popBackStack() }
                 } else {
                     CookingGuideScreen(recipe, onBack = { navController.popBackStack() }, onShare = {
-                        if (viewerId == null) loginRequired = true
-                        else navController.navigate("share-cooking/${recipe.id}")
-                    }, onSaveDraft = {
-                        if (viewerId == null) loginRequired = true
-                        else {
-                            val source = shares.firstOrNull { "shared-${it.id}" == recipe.id }?.recipeId ?: recipe.id
-                            val existing = shares.firstOrNull { it.authorId == viewerId && it.recipeId == source }
-                            if (existing?.draft != false) communityStore.saveShare(viewerId, source,
-                                existing?.caption.orEmpty(), existing?.photo, draft = true,
-                                sourceSnapshot = originals[source]?.takeIf { it.authorId?.startsWith("local-") == true })
-                            navController.popBackStack(AppDestination.Home.route, false)
-                            switchTab(AppDestination.Profile)
+                        if (!remoteConfig.enableCooksnapUpload) {
+                            notify("Tính năng đăng ảnh Cooksnap đang tạm khóa từ cấu hình hệ thống.")
+                        } else if (viewerId == null) {
+                            loginRequired = true
+                        } else {
+                            FirebaseTelemetry.logEvent("cooksnap_share_open", mapOf("recipe_id" to recipe.id))
+                            navController.navigate("share-cooking/${recipe.id}")
                         }
                     })
                 }
@@ -560,19 +794,42 @@ private fun CookMateNavigation(
             composable(AppDestination.Fridge.route) {
                 SmartFridgeScreen(
                     inventory = fridge,
-                    catalog = sampleIngredients,
+                    catalog = dbIngredients,
                     onAdd = { ingredient ->
                         val name = ingredientKey(ingredient.name)
                         if (fridge.ingredients.none { ingredientKey(it.name) == name }) {
                             fridge = fridge.upsert(ingredient.copy(id = UUID.randomUUID().toString()))
                             notify("Đã thêm ${ingredient.name}")
+                            ingredient.catalogId?.let { catId ->
+                                scope.launch {
+                                    val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                    CookMateBackendClient.upsertFridgeItem(catId, ingredient.quantity.toDouble(), token)
+                                }
+                            }
                         }
                     },
                     onToggle = { fridge = fridge.toggle(it) },
                     onManage = { navController.open(AppDestination.FridgeManagement) },
                     onRecommend = { navController.open(AppDestination.Recommendations) },
                     onShopping = {
-                        personal.addShopping(fridge.selected.map { ShoppingItem(it.name, BigDecimal.ONE, "") })
+                        val added = fridge.selected.map {
+                            ShoppingItem(
+                                name = it.name,
+                                quantity = BigDecimal.ONE,
+                                unit = it.unit,
+                                ingredientId = it.catalogId,
+                            )
+                        }
+                        personal.addShopping(added)
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            added.forEach { item ->
+                                CookMateBackendClient.addShoppingItem(item, token)
+                            }
+                            CookMateBackendClient.fetchShoppingList(token).onSuccess { remote ->
+                                personal.replaceShopping(remote)
+                            }
+                        }
                         navController.open(AppDestination.ShoppingList)
                         notify("Đã thêm nguyên liệu đã chọn")
                     },
@@ -588,10 +845,22 @@ private fun CookMateNavigation(
                         }
                         fridge = fridge.upsert(ingredient)
                         notify(if (existing) "Đã cập nhật ${ingredient.name}" else "Đã thêm ${ingredient.name}")
+                        ingredient.catalogId?.let { catId ->
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.upsertFridgeItem(catId, ingredient.quantity.toDouble(), token)
+                            }
+                        }
                     },
                     onRemove = {
                         fridge = fridge.remove(it)
                         notify("Đã xóa ${it.name}")
+                        it.catalogId?.let { catId ->
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.deleteFridgeItem(catId, token)
+                            }
+                        }
                     },
                 )
             }
@@ -608,11 +877,25 @@ private fun CookMateNavigation(
                 )
             }
             composable(AppDestination.Create.route) {
+                val author = profileName ?: "Bếp của tôi"
                 RecipeCreationScreen(
                     draft = personal.draft,
                     onChange = { personal.draft = it },
                     onBack = { leaveDraft { navController.popBackStack() } },
                     onPreview = { navController.open(AppDestination.RecipePreview) },
+                    ingredientCatalog = dbIngredients,
+                    onSaveDraft = {
+                        val saved = personal.saveRecipe(author, recipeAccount)
+                        if (saved != null) {
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.createOrUpdateRecipe(saved, RecipeStatus.DRAFT, token)
+                                    .onSuccess { loadInitialDbData(resetPage = true) }
+                            }
+                            navController.popBackStack()
+                            notify("Đã lưu bản nháp công thức (DRAFT).")
+                        }
+                    },
                 )
             }
             composable(AppDestination.RecipePreview.route) {
@@ -621,19 +904,36 @@ private fun CookMateNavigation(
                 if (preview == null) {
                     MissingRecipe { navController.popBackStack() }
                 } else {
-                    RecipePreviewScreen(preview, onBack = { navController.popBackStack() }, onSave = {
-                        if (personal.saveRecipe(author, recipeAccount) != null) {
-                            if (!navController.popBackStack(AppDestination.MyRecipes.route, inclusive = false)) {
-                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
-                                switchTab(AppDestination.Profile)
-                                if (navController.currentDestination?.route != AppDestination.Profile.route) {
-                                    navController.popBackStack(AppDestination.Profile.route, inclusive = false)
-                                }
-                                navController.open(AppDestination.MyRecipes)
-                            }
-                            notify("Đã lưu công thức")
+                    fun persistRecipe(targetStatus: RecipeStatus) {
+                        val saved = personal.saveRecipe(author, recipeAccount) ?: return
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            val uploadedCover = saved.localPhotoUri?.let { uri ->
+                                CookMateBackendClient.uploadImageUri(context, uri, token).getOrNull()
+                            } ?: saved.thumbnailUrl
+                            CookMateBackendClient.createOrUpdateRecipe(
+                                saved.copy(thumbnailUrl = uploadedCover),
+                                targetStatus,
+                                token,
+                            ).onSuccess { loadInitialDbData(resetPage = true) }
                         }
-                    })
+                        if (!navController.popBackStack(AppDestination.MyRecipes.route, inclusive = false)) {
+                            navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                            switchTab(AppDestination.Profile)
+                            if (navController.currentDestination?.route != AppDestination.Profile.route) {
+                                navController.popBackStack(AppDestination.Profile.route, inclusive = false)
+                            }
+                            navController.open(AppDestination.MyRecipes)
+                        }
+                        notify(if (targetStatus == RecipeStatus.DRAFT) "Đã lưu bản nháp (DRAFT)" else "Đã đăng công thức công khai (PUBLISHED)")
+                    }
+
+                    RecipePreviewScreen(
+                        recipe = preview,
+                        onBack = { navController.popBackStack() },
+                        onSave = { persistRecipe(RecipeStatus.PUBLISHED) },
+                        onSaveDraft = { persistRecipe(RecipeStatus.DRAFT) },
+                    )
                 }
             }
             composable(AppDestination.EditRecipe.route) {
@@ -657,6 +957,7 @@ private fun CookMateNavigation(
                             else navController.open(AppDestination.EditRecipePreview)
                         },
                         editMode = true,
+                        ingredientCatalog = dbIngredients,
                     )
                 }
             }
@@ -665,14 +966,19 @@ private fun CookMateNavigation(
                 if (preview == null) {
                     MissingRecipe { navController.popBackStack() }
                 } else {
-                    RecipePreviewScreen(preview, onBack = { navController.popBackStack() }, editMode = true) {
-                        if (personal.saveRecipeEdit(recipeAccount)) {
-                            navController.popBackStack(AppDestination.MyRecipes.route, inclusive = false)
-                            notify("Đã lưu thay đổi trên thiết bị")
-                        } else {
-                            notify("Chưa lưu được. Bản nháp vẫn còn.")
-                        }
-                    }
+                    RecipePreviewScreen(
+                        recipe = preview,
+                        onBack = { navController.popBackStack() },
+                        editMode = true,
+                        onSave = {
+                            if (personal.saveRecipeEdit(recipeAccount)) {
+                                navController.popBackStack(AppDestination.MyRecipes.route, inclusive = false)
+                                notify("Đã lưu thay đổi")
+                            } else {
+                                notify("Chưa lưu được. Bản nháp vẫn còn.")
+                            }
+                        },
+                    )
                 }
             }
             composable(AppDestination.MyRecipes.route) {
@@ -690,7 +996,14 @@ private fun CookMateNavigation(
                     onDelete = if (recipeAccount == null) null else { recipe ->
                         if (personal.deleteRecipe(recipe.id, recipeAccount)) {
                             favoriteIds = ArrayList(favoriteIds - recipe.id)
-                            notify("Đã xóa công thức trên thiết bị")
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                if (!recipe.id.startsWith("personal-")) {
+                                    CookMateBackendClient.deleteRecipe(recipe.id, token)
+                                        .onSuccess { loadInitialDbData(resetPage = true) }
+                                }
+                            }
+                            notify("Đã xóa công thức")
                         } else notify("Không thể xóa công thức này")
                     },
                 )
@@ -705,7 +1018,7 @@ private fun CookMateNavigation(
                 val proposals = remember(context) {
                     context.getSharedPreferences("cookmate-ingredient-proposals", Context.MODE_PRIVATE)
                 }
-                val catalogNames = remember { sampleIngredients.map { ingredientKey(it.name) }.toSet() }
+                val catalogNames = remember(dbIngredients) { dbIngredients.map { ingredientKey(it.name) }.toSet() }
                 NewIngredientScreen(
                     usedNames = catalogNames + proposals.all.keys,
                     onBack = { navController.popBackStack() },
@@ -714,8 +1027,18 @@ private fun CookMateNavigation(
                         val valid = ingredientProposalNameError(proposal.name, catalogNames + proposals.all.keys) == null
                         if (valid) {
                             proposals.edit().putString(key, proposal.encode()).apply()
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.createCustomIngredient(
+                                    name = proposal.name.trim(),
+                                    category = proposal.category.name,
+                                    standardUnit = proposal.unit.ifBlank { "gram" },
+                                    isAllergenCommon = proposal.isAllergenCommon,
+                                    idToken = token,
+                                )
+                            }
                             navController.popBackStack()
-                            notify("Đã lưu đề xuất nguyên liệu trên thiết bị.")
+                            notify("Đã gửi đề xuất nguyên liệu mới chờ quản trị viên duyệt.")
                         }
                         valid
                     },
@@ -725,36 +1048,83 @@ private fun CookMateNavigation(
                 ShoppingListScreen(
                     shopping = personal.shopping,
                     onBack = { navController.popBackStack() },
-                    onSave = {
-                        personal.saveShopping(it)
+                    onSave = { item ->
+                        val isUpdate = personal.shopping.any { it.id == item.id }
+                        personal.saveShopping(item)
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            if (isUpdate) {
+                                CookMateBackendClient.updateShoppingItem(
+                                    itemId = item.id,
+                                    quantity = item.quantity?.toDouble(),
+                                    unit = item.unit,
+                                    isChecked = item.purchased,
+                                    idToken = token,
+                                )
+                            } else {
+                                CookMateBackendClient.addShoppingItem(item, token).onSuccess { remote ->
+                                    personal.replaceShoppingItem(item.id, remote)
+                                }
+                            }
+                        }
                         notify("Đã lưu mục mua sắm")
                     },
-                    onToggle = personal::toggleShopping,
+                    onToggle = { item ->
+                        val nextChecked = !item.purchased
+                        personal.toggleShopping(item)
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            CookMateBackendClient.toggleShoppingItem(item.id, nextChecked, token)
+                        }
+                    },
                     onClearPurchased = {
                         val removed = personal.clearPurchasedShopping()
-                        if (removed > 0) notify("Đã xóa $removed mục đã mua trên thiết bị")
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            CookMateBackendClient.clearCheckedShoppingItems(token)
+                        }
+                        if (removed > 0) notify("Đã xóa $removed mục đã mua")
                     },
-                    onRemove = {
-                        personal.removeShopping(it)
+                    onRemove = { item ->
+                        personal.removeShopping(item)
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            CookMateBackendClient.deleteShoppingItem(item.id, token)
+                        }
                         notify("Đã xóa mục mua sắm")
                     },
                 )
             }
             composable("share-cooking/{recipeId}") { entry ->
                 val id = entry.arguments?.getString("recipeId")
-                val share = shares.firstOrNull { "shared-${it.id}" == id }
-                val recipe = originals[share?.recipeId ?: id] ?: share?.sourceSnapshot
-                if (recipe == null || viewerId == null || (share?.draft == true && share.authorId != viewerId) ||
-                    (!recipe.isPublic && recipe.authorId != viewerId)) {
+                val recipe = id?.let { recipesById[it] }
+                if (recipe == null || viewerId == null) {
                     MissingRecipe { navController.popBackStack() }
-                } else ShareCookingScreen(ownCook, recipe, { navController.popBackStack() }, share?.caption.orEmpty(), share?.photo) { caption, photo ->
-                    val saved = communityStore.saveShare(viewerId, recipe.id, caption, photo,
-                        sourceSnapshot = recipe.takeIf { it.authorId?.startsWith("local-") == true })
-                    navController.popBackStack()
-                    navController.navigate("${AppDestination.RecipeDetail.route}/shared-$saved?tab=${AppDestination.Profile.route}") {
-                        launchSingleTop = true
-                    }
-                }
+                } else ShareCookingScreen(
+                    cook = ownCook,
+                    recipe = recipe,
+                    onBack = { navController.popBackStack() },
+                    onPublishComment = { caption, photoUris ->
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken()
+                            if (token == null) {
+                                notify("Vui lòng đăng nhập Google để gửi bình luận thành quả.")
+                                return@launch
+                            }
+                            val uploadedUrls = mutableListOf<String>()
+                            for (uri in photoUris.take(3)) {
+                                CookMateBackendClient.uploadImageUri(context, uri, token)
+                                    .onSuccess { uploadedUrls += it }
+                            }
+                            CookMateBackendClient.createRecipeComment(recipe.id, caption, uploadedUrls, token)
+                                .onSuccess {
+                                    notify("Đã chia sẻ bình luận thành quả lên công thức gốc!")
+                                    navController.popBackStack()
+                                }
+                                .onFailure { notify("Không thể đăng bình luận thành quả.") }
+                        }
+                    },
+                )
             }
             composable(AppDestination.Profile.route) {
                 if (guest) Column(
@@ -770,20 +1140,23 @@ private fun CookMateNavigation(
                     Button(onClick = ::returnToLogin, modifier = Modifier.fillMaxWidth()) { Text("Đăng nhập") }
                     TextButton(onClick = { openTab(AppDestination.Home) }) { Text("Tiếp tục khám phá") }
                 } else PublicCookScreen(
-                    ownCook.copy(followingCount = followedAuthors.size,
+                    ownCook.copy(
+                        id = currentBackendUserId ?: ownCook.id,
+                        followingCount = followedAuthors.size,
                         followersCount = previousCooks.all.values.filterIsInstance<String>().count { key ->
                             context.getSharedPreferences("cookmate-profile-$key", Context.MODE_PRIVATE)
                                 .getStringSet("followedAuthorIds", emptySet()).orEmpty().contains(viewerId)
-                        }),
-                    (myRecipes + sharedRecipes.filter { it.authorId == viewerId }).map { recipesById[it.id] ?: it }, false, true,
+                        },
+                    ),
+                    myRecipes.map { recipesById[it.id] ?: it },
+                    false,
+                    true,
                     onBack = { openTab(AppDestination.Home) },
                     onFollow = {},
-                    onRecipe = {
-                        if (!it.isPublic) navController.navigate("share-cooking/${it.id}")
-                        else openRecipe(it, AppDestination.Profile)
-                    },
+                    onRecipe = { openRecipe(it, AppDestination.Profile) },
                     onEdit = { navController.open(AppDestination.EditProfile) },
                     onManagement = { navController.navigate("profile-management") },
+                    onOpenCook = ::openCook,
                 )
             }
             composable("profile-management") {
@@ -825,6 +1198,30 @@ private fun CookMateNavigation(
                             .putString("name", edits.fullName).putString("nickname", edits.nickname)
                             .putString("bio", edits.bio).putString("avatar", edits.avatar.name)
                             .putString("avatarUri", edits.avatarUri).apply()
+                        if (!guest) {
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                val uploadedAvatar = edits.avatarUri?.takeIf { it.isNotBlank() }?.let { rawUri ->
+                                    if (rawUri.startsWith("http://") || rawUri.startsWith("https://")) {
+                                        rawUri
+                                    } else {
+                                        CookMateBackendClient.uploadUserAvatar(context, rawUri, token)
+                                            .onSuccess { remoteUrl ->
+                                                avatarUri = remoteUrl
+                                                profilePrefs.edit().putString("avatarUri", remoteUrl).apply()
+                                            }
+                                            .getOrNull()
+                                    }
+                                }
+                                CookMateBackendClient.updateUserProfile(
+                                    fullName = edits.fullName,
+                                    nickname = edits.nickname,
+                                    bio = edits.bio,
+                                    avatarUrl = uploadedAvatar,
+                                    idToken = token,
+                                )
+                            }
+                        }
                         navController.popBackStack()
                         notify("Đã cập nhật hồ sơ")
                     },
@@ -839,8 +1236,12 @@ private fun CookMateNavigation(
                         onSave = { ids ->
                             allergyIds = ArrayList(ids)
                             profilePrefs.edit().putStringSet("allergies", ids.map(Int::toString).toSet()).apply()
+                            scope.launch {
+                                val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                                CookMateBackendClient.updateMyAllergies(ids, token)
+                            }
                             navController.popBackStack()
-                            notify("Đã lưu dị ứng trong phiên mẫu")
+                            notify("Đã lưu danh sách dị ứng")
                         },
                     )
                 } else {
@@ -869,6 +1270,10 @@ private fun CookMateNavigation(
                     },
                     onReadAll = {
                         readNotifications = ArrayList((readNotifications + notifications.map { it.id }).distinct())
+                        scope.launch {
+                            val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
+                            CookMateBackendClient.markAllNotificationsRead(token)
+                        }
                     },
                 )
             }

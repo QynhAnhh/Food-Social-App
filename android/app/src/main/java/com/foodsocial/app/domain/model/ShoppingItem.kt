@@ -4,12 +4,20 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.util.UUID
 
+internal data class ShoppingSource(
+    val recipeId: String,
+    val recipeTitle: String,
+    val addedQuantity: BigDecimal? = null,
+)
+
 internal data class ShoppingItem(
     val name: String,
     val quantity: BigDecimal?,
     val unit: String,
     val id: String = UUID.randomUUID().toString(),
     val purchased: Boolean = false,
+    val ingredientId: Int? = null,
+    val sources: List<ShoppingSource> = emptyList(),
 ) {
     val amountLabel: String get() = listOfNotNull(
         quantity?.stripTrailingZeros()?.toPlainString()?.replace('.', ','),
@@ -48,29 +56,62 @@ internal fun List<ShoppingItem>.addShoppingItem(item: ShoppingItem): List<Shoppi
             (it.quantity == null) == (item.quantity == null)
     } ?: return this + item
     val total = if (existing.quantity == null || item.quantity == null) null else existing.quantity + item.quantity
-    return map { if (it.id == existing.id) it.copy(quantity = total, purchased = it.purchased && item.purchased) else it }
+    val mergedSources = (existing.sources + item.sources)
+        .groupBy { it.recipeId }
+        .map { (recId, group) ->
+            val first = group.first()
+            val summed = group.mapNotNull { it.addedQuantity }
+                .takeIf { it.isNotEmpty() }
+                ?.reduce(BigDecimal::add)
+            ShoppingSource(recId, first.recipeTitle, summed)
+        }
+    return map {
+        if (it.id == existing.id) {
+            it.copy(
+                quantity = total,
+                purchased = it.purchased && item.purchased,
+                sources = mergedSources,
+            )
+        } else it
+    }
 }
 
 internal data class RecipeShoppingPlan(val items: List<ShoppingItem>, val uncheckedCount: Int)
 
-internal fun planRecipeShopping(recipe: Recipe, inventory: List<Ingredient>): RecipeShoppingPlan {
+internal fun planRecipeShopping(
+    recipe: Recipe,
+    inventory: List<Ingredient>,
+    servingsMultiplier: Double = 1.0,
+): RecipeShoppingPlan {
+    val multiplier = BigDecimal.valueOf(servingsMultiplier.coerceAtLeast(0.25))
     var unchecked = 0
     val byName = inventory.associateBy { ingredientKey(it.name) }
     val items = recipe.ingredients.mapNotNull { line ->
         val item = line.toShoppingItem()
-        val required = item.quantity
-        if (required == null) {
+        val baseRequired = item.quantity
+        if (baseRequired == null) {
             unchecked++
             return@mapNotNull null
         }
+        val required = baseRequired.multiply(multiplier).setScale(2, java.math.RoundingMode.HALF_UP)
         val stock = stockForIngredient(inventory, line.catalogId, line.name, byName)
-        if (stock == null) return@mapNotNull item
+        if (stock == null) {
+            return@mapNotNull item.copy(
+                quantity = required,
+                ingredientId = line.catalogId,
+                sources = listOf(ShoppingSource(recipe.id, recipe.title, required)),
+            )
+        }
         if (canonicalUnit(item.unit) != canonicalUnit(stock.unit)) {
             unchecked++
             return@mapNotNull null
         }
         val missing = required.subtract(stock.quantity).setScale(2, java.math.RoundingMode.HALF_UP)
-        item.copy(quantity = missing).takeIf { missing.signum() > 0 }
+        item.copy(
+            quantity = missing,
+            ingredientId = line.catalogId,
+            sources = listOf(ShoppingSource(recipe.id, recipe.title, missing)),
+        ).takeIf { missing.signum() > 0 }
     }
     return RecipeShoppingPlan(items, unchecked)
 }

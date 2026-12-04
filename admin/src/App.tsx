@@ -34,6 +34,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { 
+  adminLoginApi,
   fetchUnverifiedIngredients, 
   verifyIngredient, 
   fetchStandardIngredients, 
@@ -48,6 +49,7 @@ import {
   updateDietaryRegimeApi,
   createIngredientApi,
   updateIngredientApi,
+  deleteIngredientApi,
   updateRecipeStatusApi,
   createRecipeApi,
   uploadImageApi,
@@ -57,7 +59,6 @@ import {
   DietaryRegime,
   RecipeItem,
   ReportItem,
-  MOCK_REPORTS
 } from './services/api';
 
 // Bảng chuyển đổi tên nhóm nguyên liệu sang tiếng Việt chuẩn
@@ -269,6 +270,7 @@ interface AdminUser {
   email: string;
   fullName: string;
   role: 'ADMIN';
+  token: string;
   loginAt: number;
   expiresAt: number;
 }
@@ -281,6 +283,7 @@ const getStoredAdminAuth = (): AdminUser | null => {
     if (
       !parsed ||
       !parsed.email ||
+      !parsed.token ||
       typeof parsed.expiresAt !== 'number' ||
       Date.now() >= parsed.expiresAt
     ) {
@@ -315,7 +318,7 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [dietaryRegimes, setDietaryRegimes] = useState<DietaryRegime[]>([]);
   const [recipes, setRecipes] = useState<RecipeItem[]>([]);
-  const [reports, setReports] = useState<ReportItem[]>(MOCK_REPORTS);
+  const [reports, setReports] = useState<ReportItem[]>([]);
 
   // Bộ lọc & Phân trang cho Công thức (Recipes)
   const [recipeSearch, setRecipeSearch] = useState('');
@@ -470,7 +473,7 @@ export default function App() {
       const hiddenDietaryIds = getHiddenDietaryIds();
       setDietaryRegimes(diets.map((d) => ({ ...d, isHidden: hiddenDietaryIds.includes(d.id) })));
       setRecipes(recs);
-      setReports(reps && reps.length > 0 ? reps : MOCK_REPORTS);
+      setReports(reps);
     } finally {
       setIsLoading(false);
     }
@@ -530,8 +533,8 @@ export default function App() {
     return () => window.clearTimeout(expiryTimer);
   }, [currentUser]);
 
-  // Xử lý Đăng nhập Admin
-  const handleLogin = (e: React.FormEvent) => {
+  // Xử lý Đăng nhập Admin qua Backend API
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
 
@@ -544,30 +547,28 @@ export default function App() {
     }
 
     setIsSubmittingLogin(true);
-    setTimeout(() => {
-      const isValidAdmin =
-        (email === 'admin@foodsocial.com' && password === 'admin123') ||
-        (email === 'admin' && password === 'admin123') ||
-        (email.includes('admin') && password.length >= 6);
-
-      if (isValidAdmin) {
+    try {
+      const result = await adminLoginApi(email, password);
+      if (result.ok) {
         const now = Date.now();
         const user: AdminUser = {
-          id: 'admin_master',
-          email: email.includes('@') ? email : `${email}@foodsocial.com`,
-          fullName: 'Quản Trị Viên Hệ Thống',
+          id: result.data.user.id,
+          email: result.data.user.email,
+          fullName: result.data.user.fullName,
           role: 'ADMIN',
+          token: result.data.token,
           loginAt: now,
-          expiresAt: now + SESSION_DURATION_MS,
+          expiresAt: result.data.expiresAt || now + SESSION_DURATION_MS,
         };
         localStorage.setItem(ADMIN_AUTH_STORAGE_KEY, JSON.stringify(user));
         setCurrentUser(user);
         window.history.replaceState(null, '', '/dashboard');
       } else {
-        setLoginError('Tài khoản hoặc mật khẩu không chính xác, hoặc không có quyền truy cập Quản trị.');
+        setLoginError(result.message);
       }
+    } finally {
       setIsSubmittingLogin(false);
-    }, 350);
+    }
   };
 
   // Xử lý Đăng xuất Admin
@@ -582,11 +583,16 @@ export default function App() {
   const handleConfirmAction = async () => {
     if (!modalAction) return;
     if (modalAction.type === 'approve') {
-      await verifyIngredient(modalAction.item.id);
-      setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
-      setStandardIngredients((prev) => [...prev, { ...modalAction.item, isVerified: true }]);
+      const ok = await verifyIngredient(modalAction.item.id);
+      if (ok) {
+        setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
+        setStandardIngredients((prev) => [{ ...modalAction.item, isVerified: true }, ...prev]);
+      }
     } else {
-      setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
+      const ok = await deleteIngredientApi(modalAction.item.id);
+      if (ok) {
+        setUnverifiedIngredients((prev) => prev.filter((item) => item.id !== modalAction.item.id));
+      }
     }
     setModalAction(null);
   };
@@ -974,15 +980,26 @@ export default function App() {
     }
 
     const finalNote = note || (action !== 'NONE' ? 'Đã xử lý nội dung vi phạm' : 'Đã bác bỏ báo cáo (Nội dung hợp lệ)');
-    await resolveAdminReport(reportId, {
+    const ok = await resolveAdminReport(reportId, {
       status,
       action,
       adminNote: finalNote,
     });
-    // Luôn cập nhật local state để trải nghiệm mượt mà
-    setReports((prev) =>
-      prev.map((r) => (r.id === reportId ? { ...r, status, adminNote: finalNote } : r))
-    );
+    if (ok) {
+      setReports((prev) =>
+        prev.map((r) => (r.id === reportId ? { ...r, status, adminNote: finalNote } : r))
+      );
+      if (action === 'HIDE_RECIPE') {
+        const target = reports.find((r) => r.id === reportId);
+        if (target?.recipe?.id) {
+          setRecipes((prev) =>
+            prev.map((rec) => (rec.id === target.recipe!.id ? { ...rec, status: 'HIDDEN' } : rec))
+          );
+        }
+      }
+    } else {
+      alert('Không thể xử lý báo cáo trên máy chủ. Vui lòng thử lại.');
+    }
   };
 
   // ================= FILTER & PHÂN TRANG DỮ LIỆU TỪ ĐIỂN =================

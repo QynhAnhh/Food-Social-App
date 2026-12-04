@@ -84,21 +84,45 @@ internal fun SamplePhotoPlaceholder(symbol: String, label: String, modifier: Mod
 }
 
 @Composable
-internal fun FavoriteButton(recipe: Recipe, saved: Boolean, onToggle: () -> Unit) {
+internal fun FavoriteButton(recipe: Recipe, saved: Boolean, onToggle: () -> Unit) =
+    FavoriteButtonWithCount(
+        recipe = recipe,
+        saved = saved,
+        liveFavoritesCount = null,
+        onToggle = onToggle,
+    )
+
+@Composable
+internal fun FavoriteButtonWithCount(
+    recipe: Recipe,
+    saved: Boolean,
+    liveFavoritesCount: Long?,
+    onToggle: () -> Unit,
+) {
     val label = if (saved) "Bỏ lưu ${recipe.title}" else "Lưu ${recipe.title}"
-    IconButton(
-        onClick = onToggle,
-        modifier = Modifier.semantics {
-            contentDescription = label
-            selected = saved
-        },
-    ) {
-        Icon(
-            if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onToggle,
+            modifier = Modifier.semantics {
+                contentDescription = label
+                selected = saved
+            },
+        ) {
+            Icon(
+                if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (liveFavoritesCount != null) {
+            Text(
+                text = liveFavoritesCount.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
     }
 }
 

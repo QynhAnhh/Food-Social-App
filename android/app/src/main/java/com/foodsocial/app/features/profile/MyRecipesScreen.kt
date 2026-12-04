@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.Recipe
+import com.foodsocial.app.domain.model.RecipeStatus
 
 @Composable
 internal fun MyRecipesScreen(
@@ -36,10 +37,26 @@ internal fun MyRecipesScreen(
             }
         },
         actions = { recipe ->
-            if (onEdit != null && onDelete != null) {
-                FlowRow {
-                    TextButton(onClick = { onEdit(recipe) }) { Text("Sửa") }
-                    TextButton(onClick = { pendingDelete = recipe.id }) { Text("Xóa") }
+            Column {
+                when (recipe.effectiveStatus) {
+                    RecipeStatus.HIDDEN -> Text(
+                        "HIDDEN · Bị Admin ẩn (khóa chỉnh sửa)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    RecipeStatus.DRAFT -> Text(
+                        "DRAFT · Bản nháp",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    RecipeStatus.PUBLISHED -> Unit
+                }
+                if (onEdit != null && onDelete != null) {
+                    val lockedByAdmin = recipe.effectiveStatus == RecipeStatus.HIDDEN
+                    FlowRow {
+                        TextButton(onClick = { onEdit(recipe) }, enabled = !lockedByAdmin) { Text("Sửa") }
+                        TextButton(onClick = { pendingDelete = recipe.id }) { Text("Xóa") }
+                    }
                 }
             }
         },

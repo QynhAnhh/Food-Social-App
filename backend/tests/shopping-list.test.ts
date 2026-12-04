@@ -1,354 +1,287 @@
 import { prismaMock } from './setup';
 import {
-  addRecipeToShoppingList,
-  addCustomIngredientToShoppingList,
-  getShoppingList,
-  toggleShoppingItemBought,
-  updateShoppingItemQuantity,
-  removeShoppingListItem,
-  removeRecipeFromShoppingList,
-  clearShoppingList,
+  getShoppingListItems,
+  addShoppingItemEntry,
   addMissingFromRecipeService,
+  toggleShoppingItemService,
+  updateShoppingItemEntry,
+  clearCheckedShoppingItemsService,
+  deleteShoppingItemEntry,
 } from '../src/modules/shopping-list/shopping-list.service';
 import { AppError } from '../src/common/errors';
 
-describe('Task 3: Logic Cộng dồn định lượng Giỏ đi chợ & Truy vết nguồn (Bảng số 12 & 13 trong tài liệu)', () => {
+describe('Shopping List Service (3-tier active API)', () => {
   const userId = 'user-uuid-1';
   const recipeId = 'rec-uuid-1';
-
-  const mockRecipeWithIngredients = {
-    id: recipeId,
-    title: 'Bò Xào Húng Quế',
-    servings: 2,
-    ingredients: [
-      {
-        id: 'ri-1',
-        recipeId,
-        ingredientId: 1, // Thịt bò thăn
-        quantity: 300,
-        ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram' },
-      },
-      {
-        id: 'ri-2',
-        recipeId,
-        ingredientId: 20, // Húng quế
-        quantity: 50,
-        ingredient: { id: 20, name: 'Húng quế', standardUnit: 'gram' },
-      },
-    ],
-  };
 
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  describe('addRecipeToShoppingList', () => {
-    it('1. Báo lỗi 404 RECIPE_NOT_FOUND nếu công thức không tồn tại', async () => {
-      prismaMock.recipe.findUnique.mockResolvedValueOnce(null);
-
-      await expect(
-        addRecipeToShoppingList({ userId, recipeId: 'wrong-id' }, prismaMock as any),
-      ).rejects.toThrow(AppError);
-    });
-
-    it('2. Báo lỗi 400 nếu công thức không có nguyên liệu nào', async () => {
-      prismaMock.recipe.findUnique.mockResolvedValueOnce({
-        id: recipeId,
-        title: 'Món nước lọc',
-        ingredients: [],
-      });
-
-      await expect(
-        addRecipeToShoppingList({ userId, recipeId }, prismaMock as any),
-      ).rejects.toThrow(AppError);
-    });
-
-    it('3. Thêm thành công khi giỏ rỗng -> Tạo mới shopping_list_items và ghi nhận nguồn shopping_list_recipe_sources', async () => {
-      prismaMock.recipe.findUnique.mockResolvedValueOnce(mockRecipeWithIngredients);
-
-      // Cả 2 nguyên liệu đều chưa có trong giỏ
-      prismaMock.shoppingListItem.findUnique.mockResolvedValue(null);
-
-      // Mock create cho item
-      prismaMock.shoppingListItem.create
-        .mockResolvedValueOnce({ id: 'item-uuid-1', totalQuantity: 300 })
-        .mockResolvedValueOnce({ id: 'item-uuid-2', totalQuantity: 50 });
-
-      // Mock create cho recipe sources
-      prismaMock.shoppingListRecipeSource.create.mockResolvedValue({});
-
-      const result = await addRecipeToShoppingList({ userId, recipeId }, prismaMock as any);
-
-      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
-      // Tạo 2 mục nguyên liệu mới trong giỏ
-      expect(prismaMock.shoppingListItem.create).toHaveBeenCalledTimes(2);
-      expect(prismaMock.shoppingListItem.create).toHaveBeenNthCalledWith(1, {
-        data: {
-          userId,
-          ingredientId: 1,
-          totalQuantity: 300,
-          isPurchased: false,
-        },
-      });
-      // Ghi nhận nguồn 2 nguyên liệu đến từ recipe-1 theo đúng bảng số 13 (shopping_item_id, recipe_id, added_quantity)
-      expect(prismaMock.shoppingListRecipeSource.create).toHaveBeenCalledTimes(2);
-      expect(prismaMock.shoppingListRecipeSource.create).toHaveBeenNthCalledWith(1, {
-        data: {
-          shoppingItemId: 'item-uuid-1',
-          recipeId,
-          addedQuantity: 300,
-        },
-      });
-
-      expect(result.addedIngredientsCount).toBe(2);
-      expect(result.recipeTitle).toBe('Bò Xào Húng Quế');
-    });
-
-    it('4. CỘNG DỒN ĐỊNH LƯỢNG: Nguyên liệu đã có sẵn trong giỏ -> Cộng dồn total_quantity và cập nhật added_quantity', async () => {
-      prismaMock.recipe.findUnique.mockResolvedValueOnce(mockRecipeWithIngredients);
-
-      // Giả sử nguyên liệu 1 (Thịt bò) đã có 200g từ món khác trước đó
-      prismaMock.shoppingListItem.findUnique
-        .mockResolvedValueOnce({
-          id: 'item-uuid-1',
-          userId,
-          ingredientId: 1,
-          totalQuantity: 200,
-          isPurchased: true,
-        })
-        // Nguyên liệu 2 (Húng quế) chưa có
-        .mockResolvedValueOnce(null);
-
-      // Nguồn gốc món này cho thịt bò chưa từng có trước đó
-      prismaMock.shoppingListRecipeSource.findUnique.mockResolvedValueOnce(null);
-
-      // Mock update thịt bò (200 + 300 = 500)
-      prismaMock.shoppingListItem.update.mockResolvedValueOnce({
-        id: 'item-uuid-1',
-        totalQuantity: 500,
-      });
-
-      // Mock create húng quế mới
-      prismaMock.shoppingListItem.create.mockResolvedValueOnce({
-        id: 'item-uuid-2',
-        totalQuantity: 50,
-      });
-
-      await addRecipeToShoppingList({ userId, recipeId }, prismaMock as any);
-
-      // Kiểm tra gọi update cộng dồn định lượng: 200 + 300 = 500
-      expect(prismaMock.shoppingListItem.update).toHaveBeenCalledWith({
-        where: { id: 'item-uuid-1' },
-        data: {
-          totalQuantity: 500,
-          isPurchased: false,
-        },
-      });
-
-      // Tạo nguồn gốc mới cho món bò xào đối với thịt bò
-      expect(prismaMock.shoppingListRecipeSource.create).toHaveBeenCalledWith({
-        data: {
-          shoppingItemId: 'item-uuid-1',
-          recipeId,
-          addedQuantity: 300,
-        },
-      });
-    });
-
-    it('5. Nhân hệ số khẩu phần (servingsMultiplier = 2) -> Định lượng tự động nhân đôi', async () => {
-      prismaMock.recipe.findUnique.mockResolvedValueOnce(mockRecipeWithIngredients);
-      prismaMock.shoppingListItem.findUnique.mockResolvedValue(null);
-      prismaMock.shoppingListItem.create
-        .mockResolvedValueOnce({ id: 'item-uuid-1', totalQuantity: 600 })
-        .mockResolvedValueOnce({ id: 'item-uuid-2', totalQuantity: 100 });
-
-      await addRecipeToShoppingList(
-        { userId, recipeId, servingsMultiplier: 2 },
-        prismaMock as any,
-      );
-
-      // 300g * 2 = 600g
-      expect(prismaMock.shoppingListItem.create).toHaveBeenNthCalledWith(1, {
-        data: {
-          userId,
-          ingredientId: 1,
-          totalQuantity: 600,
-          isPurchased: false,
-        },
-      });
-      // 50g * 2 = 100g
-      expect(prismaMock.shoppingListItem.create).toHaveBeenNthCalledWith(2, {
-        data: {
-          userId,
-          ingredientId: 20,
-          totalQuantity: 100,
-          isPurchased: false,
-        },
-      });
-    });
-  });
-
-  describe('addCustomIngredientToShoppingList', () => {
-    it('6. Thêm nguyên liệu tùy chỉnh thành công', async () => {
-      prismaMock.ingredient.findUnique.mockResolvedValueOnce({
-        id: 1,
-        name: 'Thịt bò thăn',
-        standardUnit: 'gram',
-      });
-      prismaMock.shoppingListItem.findUnique.mockResolvedValueOnce(null);
-      prismaMock.shoppingListItem.create.mockResolvedValueOnce({
-        id: 'item-uuid-custom',
-        userId,
-        ingredientId: 1,
-        totalQuantity: 250,
-        isPurchased: false,
-      });
-
-      const result = await addCustomIngredientToShoppingList(
-        userId,
-        1,
-        250,
-        prismaMock as any,
-      );
-
-      expect(result.message).toContain('Đã thêm 250 gram Thịt bò thăn vào giỏ đi chợ');
-    });
-  });
-
-  describe('getShoppingList', () => {
-    it('7. Lấy danh sách đi chợ kèm truy vết nguồn gốc món ăn (Recipe Sources Trace)', async () => {
+  describe('getShoppingListItems', () => {
+    it('1. Trả về danh sách giỏ đi chợ kèm summary và truy vết nguồn món ăn (sources)', async () => {
       const mockItems = [
         {
           id: 'item-1',
+          userId,
           ingredientId: 1,
-          totalQuantity: 500,
-          isPurchased: false,
+          customName: null,
+          quantity: 500,
+          unit: 'gram',
+          isChecked: false,
+          note: null,
           ingredient: {
             id: 1,
             name: 'Thịt bò thăn',
             standardUnit: 'gram',
             imageUrl: null,
           },
-          recipeSources: [
+          sourceRecipe: { id: 'rec-1', title: 'Bò Xào Húng Quế', thumbnailUrl: 'bo.jpg' },
+          sources: [
             {
+              recipeId: 'rec-1',
               addedQuantity: 300,
               recipe: { id: 'rec-1', title: 'Bò Xào Húng Quế', thumbnailUrl: 'bo.jpg' },
             },
             {
+              recipeId: 'rec-2',
               addedQuantity: 200,
               recipe: { id: 'rec-2', title: 'Phở Bò', thumbnailUrl: 'pho.jpg' },
             },
           ],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 'item-2',
+          userId,
+          ingredientId: null,
+          customName: 'Giấy ăn',
+          quantity: 2,
+          unit: 'gói',
+          isChecked: true,
+          note: null,
+          ingredient: null,
+          sourceRecipe: null,
+          sources: [],
+          createdAt: new Date(),
           updatedAt: new Date(),
         },
       ];
 
       prismaMock.shoppingListItem.findMany.mockResolvedValueOnce(mockItems);
 
-      const result = await getShoppingList(userId, prismaMock as any);
+      const result = await getShoppingListItems(userId, undefined, prismaMock as any);
 
-      expect(result.totalItems).toBe(1);
-      expect(result.unpurchasedItemsCount).toBe(1);
-      expect(result.purchasedItemsCount).toBe(0);
-      expect(result.items[0].totalQuantity).toBe(500);
-      expect(result.items[0].isPurchased).toBe(false);
-      // Kiểm tra truy vết nguồn gốc: 2 món ăn đóng góp
-      expect(result.items[0].sourcesCount).toBe(2);
+      expect(result.summary).toEqual({
+        total: 2,
+        checkedCount: 1,
+        uncheckedCount: 1,
+      });
+      expect(result.items[0].name).toBe('Thịt bò thăn');
+      expect(result.items[0].quantity).toBe(500);
+      expect(result.items[0].source.type).toBe('RECIPE');
+      expect(result.items[0].sources).toHaveLength(2);
       expect(result.items[0].sources[0].recipeTitle).toBe('Bò Xào Húng Quế');
-      expect(result.items[0].sources[0].addedQuantity).toBe(300);
-      expect(result.items[0].sources[1].recipeTitle).toBe('Phở Bò');
       expect(result.items[0].sources[1].addedQuantity).toBe(200);
+      expect(result.items[1].source.type).toBe('MANUAL');
+      expect(result.items[1].isChecked).toBe(true);
     });
   });
 
-  describe('toggleShoppingItemBought & updateShoppingItemQuantity', () => {
-    it('8. Đánh dấu đã mua / chưa mua nguyên liệu (isPurchased)', async () => {
-      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
-        id: 'item-1',
-        userId,
-        isPurchased: false,
-      });
-      prismaMock.shoppingListItem.update.mockResolvedValueOnce({
-        id: 'item-1',
-        isPurchased: true,
-      });
+  describe('addShoppingItemEntry', () => {
+    it('2. Báo lỗi 404 nếu ingredientId không tồn tại', async () => {
+      prismaMock.ingredient.findUnique.mockResolvedValueOnce(null);
 
-      const result = await toggleShoppingItemBought(userId, 'item-1', true, prismaMock as any);
-      expect(result.isPurchased).toBe(true);
+      await expect(
+        addShoppingItemEntry(userId, { ingredientId: 999, quantity: 100 }, prismaMock as any),
+      ).rejects.toThrow(AppError);
     });
 
-    it('9. Cập nhật định lượng thủ công cho 1 nguyên liệu', async () => {
-      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
-        id: 'item-1',
-        userId,
-        totalQuantity: 300,
+    it('3. Tạo mới mục nguyên liệu chuẩn trong giỏ khi chưa có sẵn', async () => {
+      prismaMock.ingredient.findUnique.mockResolvedValueOnce({
+        id: 1,
+        name: 'Thịt bò thăn',
+        standardUnit: 'gram',
       });
-      prismaMock.shoppingListItem.update.mockResolvedValueOnce({
-        id: 'item-1',
-        totalQuantity: 400,
-      });
+      prismaMock.shoppingListItem.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'item-new-1',
+          userId,
+          ingredientId: 1,
+          quantity: 250,
+          unit: 'gram',
+          isChecked: false,
+          note: null,
+          ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram', imageUrl: null },
+          sourceRecipe: null,
+          sources: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      prismaMock.shoppingListItem.create.mockResolvedValueOnce({ id: 'item-new-1' });
 
-      const result = await updateShoppingItemQuantity(userId, 'item-1', 400, prismaMock as any);
-      expect(result.totalQuantity).toBe(400);
+      const result = await addShoppingItemEntry(
+        userId,
+        { ingredientId: 1, quantity: 250 },
+        prismaMock as any,
+      );
+
+      expect(result.aggregated).toBe(false);
+      expect(result.item.name).toBe('Thịt bò thăn');
+      expect(result.item.quantity).toBe(250);
     });
 
-    it('10. Xóa 1 nguyên liệu cụ thể khỏi giỏ đi chợ', async () => {
-      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
-        id: 'item-1',
-        userId,
+    it('4. Cộng dồn định lượng khi nguyên liệu chuẩn đã tồn tại trong giỏ', async () => {
+      prismaMock.ingredient.findUnique.mockResolvedValueOnce({
+        id: 1,
+        name: 'Thịt bò thăn',
+        standardUnit: 'gram',
       });
-      prismaMock.shoppingListItem.delete.mockResolvedValueOnce({});
+      prismaMock.shoppingListItem.findUnique
+        .mockResolvedValueOnce({
+          id: 'item-existing-1',
+          userId,
+          ingredientId: 1,
+          quantity: 200,
+          sourceRecipeId: null,
+        })
+        .mockResolvedValueOnce({
+          id: 'item-existing-1',
+          userId,
+          ingredientId: 1,
+          quantity: 450,
+          unit: 'gram',
+          isChecked: false,
+          note: null,
+          ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram', imageUrl: null },
+          sourceRecipe: null,
+          sources: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      prismaMock.shoppingListItem.update.mockResolvedValueOnce({ id: 'item-existing-1' });
 
-      const result = await removeShoppingListItem(userId, 'item-1', prismaMock as any);
-      expect(result.message).toContain('Đã xóa nguyên liệu khỏi giỏ đi chợ');
-    });
-  });
+      const result = await addShoppingItemEntry(
+        userId,
+        { ingredientId: 1, quantity: 250 },
+        prismaMock as any,
+      );
 
-  describe('removeRecipeFromShoppingList & clearShoppingList', () => {
-    it('11. Hoàn trả và trừ định lượng khi xóa công thức khỏi giỏ đi chợ', async () => {
-      // Giả sử món rec-1 đóng góp 300g vào mục item-1 (tổng đang là 500g)
-      prismaMock.shoppingListRecipeSource.findMany.mockResolvedValueOnce([
-        {
-          shoppingItemId: 'item-1',
-          recipeId: 'rec-1',
-          addedQuantity: 300,
-          shoppingItem: {
-            id: 'item-1',
-            totalQuantity: 500,
-          },
-        },
-      ]);
-
-      const result = await removeRecipeFromShoppingList(userId, 'rec-1', prismaMock as any);
-
-      // Cập nhật lại định lượng: 500 - 300 = 200g
+      expect(result.aggregated).toBe(true);
       expect(prismaMock.shoppingListItem.update).toHaveBeenCalledWith({
-        where: { id: 'item-1' },
-        data: { totalQuantity: 200 },
+        where: { id: 'item-existing-1' },
+        data: expect.objectContaining({
+          quantity: 450,
+          totalQuantity: 450,
+          isChecked: false,
+          isPurchased: false,
+        }),
       });
-      expect(prismaMock.shoppingListRecipeSource.delete).toHaveBeenCalledWith({
-        where: {
-          shoppingItemId_recipeId: {
-            shoppingItemId: 'item-1',
-            recipeId: 'rec-1',
+      expect(result.item.quantity).toBe(450);
+    });
+
+    it('5. Tạo mới mục tùy chỉnh (customName) không gắn ingredientId', async () => {
+      prismaMock.shoppingListItem.create.mockResolvedValueOnce({
+        id: 'item-custom-1',
+        userId,
+        ingredientId: null,
+        customName: 'Nước tương đặc biệt',
+        quantity: 1,
+        unit: 'chai',
+        isChecked: false,
+        note: 'Loại ít muối',
+        ingredient: null,
+        sourceRecipe: null,
+        sources: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const result = await addShoppingItemEntry(
+        userId,
+        { customName: 'Nước tương đặc biệt', quantity: 1, unit: 'chai', note: 'Loại ít muối' },
+        prismaMock as any,
+      );
+
+      expect(result.aggregated).toBe(false);
+      expect(result.item.name).toBe('Nước tương đặc biệt');
+      expect(result.item.source.type).toBe('MANUAL');
+    });
+  });
+
+  describe('addMissingFromRecipeService', () => {
+    it('6. Báo lỗi 404 nếu công thức không tồn tại', async () => {
+      prismaMock.recipe.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        addMissingFromRecipeService(userId, 'missing-rec', {}, prismaMock as any),
+      ).rejects.toThrow(AppError);
+    });
+
+    it('7. Trừ nguyên liệu có trong tủ lạnh và nhân hệ số khẩu phần servingsMultiplier', async () => {
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: recipeId,
+        title: 'Bò Xào Húng Quế',
+        ingredients: [
+          {
+            ingredientId: 1,
+            quantity: 300,
+            note: null,
+            ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram' },
           },
-        },
+          {
+            ingredientId: 20,
+            quantity: 50,
+            note: null,
+            ingredient: { id: 20, name: 'Húng quế', standardUnit: 'gram' },
+          },
+        ],
       });
-      expect(result.affectedItemsCount).toBe(1);
+      // Tủ lạnh đã có 100g thịt bò (cần 300*2 - 100 = 500g) và 120g húng quế (đủ, bỏ qua)
+      prismaMock.userFridgeItem.findMany.mockResolvedValueOnce([
+        { ingredientId: 1, quantity: 100 },
+        { ingredientId: 20, quantity: 120 },
+      ]);
+      prismaMock.shoppingListItem.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'item-uuid-1',
+          userId,
+          ingredientId: 1,
+          quantity: 500,
+          unit: 'gram',
+          isChecked: false,
+          note: null,
+          ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram', imageUrl: null },
+          sourceRecipe: { id: recipeId, title: 'Bò Xào Húng Quế', thumbnailUrl: null },
+          sources: [
+            { recipeId, addedQuantity: 500, recipe: { id: recipeId, title: 'Bò Xào Húng Quế', thumbnailUrl: null } },
+          ],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      prismaMock.shoppingListItem.create.mockResolvedValueOnce({ id: 'item-uuid-1' });
+      prismaMock.shoppingListRecipeSource.findUnique.mockResolvedValueOnce(null);
+      prismaMock.shoppingListRecipeSource.create.mockResolvedValueOnce({});
+
+      const result = await addMissingFromRecipeService(
+        userId,
+        recipeId,
+        { subtractFridge: true, servingsMultiplier: 2 },
+        prismaMock as any,
+      );
+
+      expect(result.recipeTitle).toBe('Bò Xào Húng Quế');
+      expect(result.addedItems).toHaveLength(1);
+      expect(result.addedItems[0].quantity).toBe(500);
+      expect(prismaMock.shoppingListRecipeSource.create).toHaveBeenCalledWith({
+        data: { shoppingItemId: 'item-uuid-1', recipeId, addedQuantity: 500 },
+      });
     });
 
-    it('12. Dọn sạch toàn bộ giỏ đi chợ', async () => {
-      prismaMock.shoppingListItem.deleteMany.mockResolvedValueOnce({ count: 5 });
-
-      const result = await clearShoppingList(userId, prismaMock as any);
-
-      expect(prismaMock.shoppingListItem.deleteMany).toHaveBeenCalledWith({
-        where: { userId },
-      });
-      expect(result.deletedCount).toBe(5);
-    });
-
-    it('13. addMissingFromRecipeService - Cộng dồn khi nguyên liệu đã có từ món khác (tránh lỗi P2002)', async () => {
+    it('8. Cộng dồn khi nguyên liệu đã có từ món khác (tránh lỗi P2002)', async () => {
       prismaMock.recipe.findUnique.mockResolvedValueOnce({
         id: 'rec-2',
         title: 'Phở Bò',
@@ -406,6 +339,91 @@ describe('Task 3: Logic Cộng dồn định lượng Giỏ đi chợ & Truy v�
       expect(result.addedItems).toHaveLength(1);
       expect(result.addedItems[0].quantity).toBe(500);
       expect(result.addedItems[0].sources).toHaveLength(2);
+    });
+  });
+
+  describe('toggleShoppingItemService, updateShoppingItemEntry, clearCheckedShoppingItemsService, deleteShoppingItemEntry', () => {
+    it('9. Đánh dấu đã mua / chưa mua (isChecked)', async () => {
+      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
+        id: 'item-1',
+        userId,
+        isChecked: false,
+      });
+      prismaMock.shoppingListItem.update.mockResolvedValueOnce({
+        id: 'item-1',
+        userId,
+        ingredientId: null,
+        customName: 'Hành lá',
+        quantity: 2,
+        unit: 'bó',
+        isChecked: true,
+        note: null,
+        ingredient: null,
+        sourceRecipe: null,
+        sources: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const result = await toggleShoppingItemService(userId, 'item-1', true, prismaMock as any);
+      expect(result.isChecked).toBe(true);
+    });
+
+    it('10. Cập nhật định lượng và ghi chú của 1 mục giỏ đi chợ', async () => {
+      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
+        id: 'item-1',
+        userId,
+        quantity: 300,
+      });
+      prismaMock.shoppingListItem.update.mockResolvedValueOnce({
+        id: 'item-1',
+        userId,
+        ingredientId: 1,
+        quantity: 450,
+        unit: 'gram',
+        isChecked: false,
+        note: 'Mua thịt tươi',
+        ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram', imageUrl: null },
+        sourceRecipe: null,
+        sources: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const result = await updateShoppingItemEntry(
+        userId,
+        'item-1',
+        { quantity: 450, note: 'Mua thịt tươi' },
+        prismaMock as any,
+      );
+      expect(result.quantity).toBe(450);
+      expect(result.note).toBe('Mua thịt tươi');
+    });
+
+    it('11. Xóa các mục đã mua (isChecked = true)', async () => {
+      prismaMock.shoppingListItem.deleteMany.mockResolvedValueOnce({ count: 3 });
+
+      const result = await clearCheckedShoppingItemsService(userId, prismaMock as any);
+      expect(prismaMock.shoppingListItem.deleteMany).toHaveBeenCalledWith({
+        where: { userId, isChecked: true },
+      });
+      expect(result.deletedCount).toBe(3);
+    });
+
+    it('12. Xóa 1 mục khỏi giỏ đi chợ và báo lỗi 404 nếu không tìm thấy', async () => {
+      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce({
+        id: 'item-1',
+        userId,
+      });
+      prismaMock.shoppingListItem.delete.mockResolvedValueOnce({});
+
+      const result = await deleteShoppingItemEntry(userId, 'item-1', prismaMock as any);
+      expect(result.message).toContain('Đã xóa mục khỏi giỏ đi chợ');
+
+      prismaMock.shoppingListItem.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        deleteShoppingItemEntry(userId, 'not-found', prismaMock as any),
+      ).rejects.toThrow(AppError);
     });
   });
 });

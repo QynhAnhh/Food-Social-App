@@ -70,11 +70,7 @@ internal fun CookingGuideScreen(recipe: Recipe, onBack: () -> Unit, onShare: (()
             }
         }
         if (finished) {
-            onShare?.let { CookMateButton("Chia sẻ công thức nấu ăn", it, Modifier.fillMaxWidth()) }
-            onSaveDraft?.let {
-                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small) { Text("Lưu nháp công thức") }
-            }
+            onShare?.let { CookMateButton("Chia sẻ thành quả (Bình luận & ảnh)", it, Modifier.fillMaxWidth()) }
             TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Về chi tiết món") }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

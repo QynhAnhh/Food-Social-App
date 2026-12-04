@@ -192,8 +192,8 @@ describe('Reports APIs (Báo cáo công thức & bình luận)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data).toHaveLength(1);
-      expect(res.body.pagination.totalItems).toBe(1);
+      expect(res.body.data.items).toHaveLength(1);
+      expect(res.body.data.pagination.totalItems).toBe(1);
     });
 
     it('11. PATCH /api/v1/reports/admin/:reportId/resolve - ADMIN duyệt báo cáo và ẩn công thức (HIDE_RECIPE)', async () => {
