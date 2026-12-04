@@ -37,6 +37,24 @@ internal class FilterStore(private val prefs: SharedPreferences) {
     var defaultEnabled by mutableStateOf(prefs.getBoolean("defaultEnabled", true))
         private set
 
+    var onRemoteCreate: ((FilterPreset) -> Unit)? = null
+    var onRemoteUpdate: ((FilterPreset) -> Unit)? = null
+    var onRemoteDelete: ((String) -> Unit)? = null
+
+    fun replacePresetsFromRemote(remote: List<FilterPreset>) {
+        presets = remote
+        persist()
+    }
+
+    fun rebindPresetId(localId: String, remoteId: String) {
+        if (localId == remoteId) return
+        presets = presets.map { if (it.id == localId) it.copy(id = remoteId) else it }
+        if (prefs.getString("appliedPresetId", null) == localId) {
+            prefs.edit().putString("appliedPresetId", remoteId).apply()
+        }
+        persist()
+    }
+
     fun initial(): FilterSelection {
         val preset = presets.firstOrNull { it.isDefault && defaultEnabled }
         if (preset != null) return FilterSelection(preset.filters, preset.id)
@@ -55,11 +73,15 @@ internal class FilterStore(private val prefs: SharedPreferences) {
     }
 
     fun save(name: String, filters: RecipeFilters, isDefault: Boolean): FilterPreset =
-        FilterPreset(java.util.UUID.randomUUID().toString(), name, filters, isDefault).also { upsert(it) }
+        FilterPreset(java.util.UUID.randomUUID().toString(), name, filters, isDefault).also {
+            upsert(it)
+            onRemoteCreate?.invoke(it)
+        }
 
     fun update(preset: FilterPreset): Boolean {
         if (presets.none { it.id == preset.id }) return false
         upsert(preset)
+        onRemoteUpdate?.invoke(preset)
         return true
     }
 
@@ -73,6 +95,7 @@ internal class FilterStore(private val prefs: SharedPreferences) {
     fun remove(id: String) {
         presets = presets.filterNot { it.id == id }
         persist(removedId = id)
+        onRemoteDelete?.invoke(id)
     }
 
     private fun persist(removedId: String? = null) {

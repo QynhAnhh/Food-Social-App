@@ -1144,6 +1144,129 @@ async function main() {
   }
   console.log(`✅ Đã nạp ${demoNotifications.length} thông báo mẫu.`);
 
+  // 8. Nạp tài khoản Quản trị viên (ADMIN)
+  console.log('8. Nạp tài khoản Quản trị viên (ADMIN)...');
+  await prisma.user.upsert({
+    where: { email: 'admin@foodsocial.com' },
+    update: { role: 'ADMIN' },
+    create: {
+      id: 'u-admin-0000',
+      firebaseUid: 'firebase-uid-admin-master',
+      email: 'admin@foodsocial.com',
+      nickname: 'admin_foodsocial',
+      fullName: 'Quản Trị Viên Hệ Thống',
+      role: 'ADMIN',
+    },
+  });
+  console.log('✅ Đã nạp tài khoản ADMIN (admin@foodsocial.com).');
+
+  // 9. Nạp nguyên liệu người dùng tự đề xuất chờ duyệt (isVerified = false)
+  console.log('9. Nạp nguyên liệu chờ duyệt (unverified ingredients)...');
+  const pendingIngredients = [
+    { name: 'Lá giang tươi', category: 'Greens', standardUnit: 'bó', isAllergenCommon: false, createdBy: 'chef_tuan' },
+    { name: 'Hạt mắc khén Tây Bắc', category: 'Seasoning', standardUnit: 'gram', isAllergenCommon: false, createdBy: 'lanhuong_cook' },
+    { name: 'Cá tầm Sa Pa', category: 'Fish', standardUnit: 'gram', isAllergenCommon: true, createdBy: 'bepmebong' },
+    { name: 'Nấm mối đen', category: 'Mushrooms', standardUnit: 'gram', isAllergenCommon: false, createdBy: 'anchay_healthy' },
+    { name: 'Mắm tép chưng thịt', category: 'Seasoning', standardUnit: 'gram', isAllergenCommon: true, createdBy: 'maianh_eatclean' },
+  ];
+  for (const ing of pendingIngredients) {
+    const existingIng = await prisma.ingredient.findFirst({
+      where: { name: { equals: ing.name, mode: 'insensitive' } },
+    });
+    if (!existingIng) {
+      await prisma.ingredient.create({
+        data: {
+          name: ing.name,
+          category: ing.category,
+          standardUnit: ing.standardUnit,
+          isAllergenCommon: ing.isAllergenCommon,
+          isVerified: false,
+          createdBy: ing.createdBy,
+        },
+      });
+    }
+  }
+  console.log(`✅ Đã nạp ${pendingIngredients.length} nguyên liệu chờ duyệt.`);
+
+  // 10. Nạp dữ liệu báo cáo vi phạm thực tế trong DB (reports)
+  console.log('10. Nạp dữ liệu báo cáo vi phạm (reports)...');
+  const existingReportsCount = await prisma.report.count();
+  if (existingReportsCount === 0) {
+    const [sampleRecipes, sampleComments] = await Promise.all([
+      prisma.recipe.findMany({ take: 3, orderBy: { createdAt: 'asc' } }),
+      prisma.recipeComment.findMany({ take: 2, orderBy: { createdAt: 'desc' } }),
+    ]);
+
+    const sampleReports: Array<{
+      reporterId: string;
+      type: 'RECIPE' | 'COMMENT';
+      reason: 'INAPPROPRIATE_CONTENT' | 'SPAM' | 'HARASSMENT' | 'FALSE_INFORMATION' | 'COPYRIGHT' | 'OTHER';
+      details: string;
+      status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
+      adminNote?: string;
+      recipeId?: string;
+      commentId?: string;
+    }> = [];
+
+    if (sampleRecipes[0]) {
+      sampleReports.push({
+        reporterId: 'u-maianh-eatclean-0002',
+        type: 'RECIPE',
+        reason: 'FALSE_INFORMATION',
+        details: 'Tỷ lệ gia vị và thời gian nấu trong bài chưa chính xác, cần kiểm tra lại để tránh người làm theo bị hỏng món.',
+        status: 'PENDING',
+        recipeId: sampleRecipes[0].id,
+      });
+    }
+    if (sampleRecipes[1]) {
+      sampleReports.push({
+        reporterId: 'u-bepmebong-0003',
+        type: 'RECIPE',
+        reason: 'COPYRIGHT',
+        details: 'Công thức có nhiều điểm tương đồng với bài viết đã đăng trước đó trên cộng đồng.',
+        status: 'PENDING',
+        recipeId: sampleRecipes[1].id,
+      });
+    }
+    if (sampleRecipes[2]) {
+      sampleReports.push({
+        reporterId: 'u-anchay-healthy-0004',
+        type: 'RECIPE',
+        reason: 'INAPPROPRIATE_CONTENT',
+        details: 'Ảnh minh họa chưa khớp với mô tả món ăn.',
+        status: 'DISMISSED',
+        adminNote: 'Đã kiểm tra nội dung và hình ảnh công thức hoàn toàn hợp lệ.',
+        recipeId: sampleRecipes[2].id,
+      });
+    }
+    if (sampleComments[0]) {
+      sampleReports.push({
+        reporterId: 'u-chef-tuan-0001',
+        type: 'COMMENT',
+        reason: 'SPAM',
+        details: 'Bình luận lặp lại nội dung quảng cáo không liên quan đến công thức.',
+        status: 'PENDING',
+        commentId: sampleComments[0].id,
+      });
+    }
+    if (sampleComments[1]) {
+      sampleReports.push({
+        reporterId: 'u-lanhuong-0005',
+        type: 'COMMENT',
+        reason: 'HARASSMENT',
+        details: 'Bình luận có ngôn từ thiếu lịch sự với tác giả.',
+        status: 'RESOLVED',
+        adminNote: 'Đã rà soát và xử lý nhắc nhở người dùng vi phạm.',
+        commentId: sampleComments[1].id,
+      });
+    }
+
+    for (const rep of sampleReports) {
+      await prisma.report.create({ data: rep });
+    }
+    console.log(`✅ Đã nạp ${sampleReports.length} báo cáo vi phạm vào DB.`);
+  }
+
   console.log('🎉 Toàn bộ dữ liệu mẫu (Seed Data) chuẩn mực cho Demo đã được hoàn tất thành công!');
 }
 

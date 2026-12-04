@@ -38,6 +38,13 @@ internal fun HomeScreen(
     onOpenAuthor: ((Recipe) -> Unit)?,
     onOpenRecipe: (Recipe) -> Unit,
     onToggleFavorite: (Recipe) -> Unit,
+    homeBannerText: String = "",
+    feedPageSize: Int = 10,
+    isLoadingRemote: Boolean = false,
+    remoteError: String? = null,
+    onRetryRemote: (() -> Unit)? = null,
+    hasMoreRecipes: Boolean = false,
+    onLoadMoreRecipes: (() -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(1) }
     var loaded by rememberSaveable { mutableStateOf(false) }
@@ -84,6 +91,20 @@ internal fun HomeScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) { Icon(Icons.Rounded.SmartToy, "Mở CookMate AI") }
                 }
+                if (homeBannerText.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = homeBannerText,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
                 PrimaryTabRow(selectedTabIndex = if (following) 0 else 1) {
                     Tab(following, onClick = { tab = 0 }, text = { Text("Đang theo dõi", maxLines = 1, style = MaterialTheme.typography.labelMedium) })
                     Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Đề xuất", maxLines = 1, style = MaterialTheme.typography.labelMedium) })
@@ -91,8 +112,17 @@ internal fun HomeScreen(
             }
         }
 
-        if (!loaded) {
+        if (!loaded || (isLoadingRemote && recipes.isEmpty())) {
             item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (remoteError != null && recipes.isEmpty()) {
+            item(key = "remote-error") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecipeEmpty("Không thể tải dữ liệu", remoteError)
+                    if (onRetryRemote != null) {
+                        Button(onClick = onRetryRemote) { Text("Thử lại") }
+                    }
+                }
+            }
         } else if (following) {
             if (guest || followedRecipes.isEmpty()) item {
                 RecipeEmpty(if (guest) "Đăng nhập để theo dõi tác giả" else if (followedAuthors.isEmpty())
@@ -131,7 +161,7 @@ internal fun HomeScreen(
                         ) { Text("Xem tất cả") }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(sectionRecipes.take(8), key = { it.id }) { recipe ->
+                        items(sectionRecipes.take(feedPageSize.coerceAtLeast(1)), key = { it.id }) { recipe ->
                             RecipeCard(
                                 recipe = recipe,
                                 saved = recipe.id in favorites,
@@ -143,6 +173,16 @@ internal fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+            if (hasMoreRecipes && onLoadMoreRecipes != null) {
+                item(key = "load-more") {
+                    OutlinedButton(
+                        onClick = onLoadMoreRecipes,
+                        enabled = !isLoadingRemote,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                    ) { Text(if (isLoadingRemote) "Đang tải thêm..." else "Tải thêm công thức") }
                 }
             }
         }

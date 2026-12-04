@@ -28,7 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.RecipeImage
 import com.foodsocial.app.core.media.rememberLocalPhoto
+import com.foodsocial.app.core.network.CookMateBackendClient
 import com.foodsocial.app.domain.model.Recipe
+import com.foodsocial.app.domain.model.RecipeStatus
 import kotlinx.coroutines.launch
 
 @Composable
@@ -55,10 +57,25 @@ internal fun PublicCookScreen(
     onRecipe: (Recipe) -> Unit,
     onEdit: (() -> Unit)? = null,
     onManagement: (() -> Unit)? = null,
+    onOpenCook: ((String) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var followModalMode by remember { mutableStateOf<String?>(null) } // "followers" | "following"
+    var followList by remember { mutableStateOf<List<PublicCook>>(emptyList()) }
+    var followLoading by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+
+    fun openFollowModal(mode: String) {
+        followModalMode = mode
+        followLoading = true
+        followList = emptyList()
+        scope.launch {
+            CookMateBackendClient.fetchFollowList(cook.id, followers = mode == "followers")
+                .onSuccess { followList = it }
+            followLoading = false
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -100,9 +117,17 @@ internal fun PublicCookScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            ProfileCount(recipes.count { it.isPublic }, "Công thức", Modifier.weight(1f))
-                            ProfileCount(cook.followersCount + if (following) 1 else 0, "Người theo dõi", Modifier.weight(1f))
-                            ProfileCount(cook.followingCount, "Đang theo dõi", Modifier.weight(1f))
+                            ProfileCount(recipes.count { it.effectiveStatus == RecipeStatus.PUBLISHED }, "Công thức", Modifier.weight(1f))
+                            ProfileCount(
+                                cook.followersCount + if (following) 1 else 0,
+                                "Người theo dõi",
+                                Modifier.weight(1f).clickable { openFollowModal("followers") },
+                            )
+                            ProfileCount(
+                                cook.followingCount,
+                                "Đang theo dõi",
+                                Modifier.weight(1f).clickable { openFollowModal("following") },
+                            )
                         }
                         if (!ownProfile) {
                             Spacer(Modifier.height(14.dp))
@@ -152,13 +177,26 @@ internal fun PublicCookScreen(
                         RecipeImage(recipe, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
                         Text(recipe.title, Modifier.padding(horizontal = 6.dp), fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (!recipe.isPublic) Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text("Bản nháp", style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary)
+                        when (recipe.effectiveStatus) {
+                            RecipeStatus.HIDDEN -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                Text("HIDDEN · Bị Admin ẩn", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error)
+                            }
+                            RecipeStatus.DRAFT -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text("Bản nháp (DRAFT)", style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            RecipeStatus.PUBLISHED -> Unit
                         }
                         com.foodsocial.app.core.designsystem.RecipeRating(recipe.rating)
                         Text("${recipe.minutes} phút", Modifier.padding(horizontal = 6.dp),
@@ -167,6 +205,46 @@ internal fun PublicCookScreen(
                 }
             }
         }
+    }
+    followModalMode?.let { mode ->
+        AlertDialog(
+            onDismissRequest = { followModalMode = null },
+            title = { Text(if (mode == "followers") "Người theo dõi" else "Đang theo dõi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (followLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (followList.isEmpty()) {
+                        Text("Chưa có người dùng nào trong danh sách này.")
+                    } else {
+                        followList.forEach { person ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        followModalMode = null
+                                        onOpenCook?.invoke(person.id)
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PublicCookAvatar(person, Modifier.size(36.dp))
+                                Column {
+                                    Text(person.name, style = MaterialTheme.typography.titleSmall)
+                                    if (person.nickname.isNotBlank()) {
+                                        Text("@${person.nickname}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { followModalMode = null }) { Text("Đóng") }
+            },
+        )
     }
 }
 

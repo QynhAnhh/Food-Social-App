@@ -53,6 +53,7 @@ export interface CreateCustomIngredientInput {
   category?: string;
   standardUnit?: string;
   isAllergenCommon?: boolean;
+  isVerified?: boolean;
   createdBy: string;
 }
 
@@ -326,7 +327,7 @@ export async function createCustomIngredientService(
       category,
       standardUnit,
       isAllergenCommon: Boolean(input.isAllergenCommon),
-      isVerified: false,
+      isVerified: input.isVerified ?? false,
       createdBy: input.createdBy,
     },
   });

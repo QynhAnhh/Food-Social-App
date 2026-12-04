@@ -111,8 +111,10 @@ export const getAdminReports = async (req: AuthRequest, res: Response) => {
   return res.status(200).json({
     success: true,
     message: 'Lấy danh sách báo cáo vi phạm thành công.',
-    data: result.items,
-    pagination: result.pagination,
+    data: {
+      items: result.items,
+      pagination: result.pagination,
+    },
   });
 };
 

@@ -32,6 +32,12 @@ internal data class RecipeStepMedia(
     val localPhotoUri: String? = null,
 )
 
+internal enum class RecipeStatus {
+    PUBLISHED,
+    DRAFT,
+    HIDDEN,
+}
+
 internal data class Recipe(
     val id: String,
     val title: String,
@@ -52,9 +58,17 @@ internal data class Recipe(
     val catalogCategory: CatalogRecipeCategory = CatalogRecipeCategory.Main,
     val authorId: String? = null,
     val isPublic: Boolean = true,
+    val status: RecipeStatus = if (isPublic) RecipeStatus.PUBLISHED else RecipeStatus.DRAFT,
     val thumbnailUrl: String? = null,
     val localPhotoUri: String? = null,
 ) {
+    val effectiveStatus: RecipeStatus
+        get() = when {
+            status == RecipeStatus.HIDDEN -> RecipeStatus.HIDDEN
+            status == RecipeStatus.DRAFT || !isPublic -> RecipeStatus.DRAFT
+            else -> RecipeStatus.PUBLISHED
+        }
+
     fun matchesQuery(query: String): Boolean {
         val target = searchableText(query.trim())
         return searchableText(title).contains(target) || searchableText(description).contains(target) ||

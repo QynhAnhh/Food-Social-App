@@ -5,7 +5,6 @@ import { deleteImageByUrl } from '../../common/services/storage.service';
 
 export * from './recipe.transaction';
 export * from './recipe.favorite';
-export * from './recipe.filter';
 
 export interface GetRecipesOptions {
   currentUserId?: string;

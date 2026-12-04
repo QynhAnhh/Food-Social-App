@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.foodsocial.app.core.designsystem.*
 import com.foodsocial.app.domain.model.DietaryRegime
 import com.foodsocial.app.domain.model.CatalogRecipeCategory
+import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.ingredientKey
 import com.foodsocial.app.data.local.sampleIngredients
 
@@ -35,7 +36,16 @@ internal fun RecipeCreationScreen(
     onBack: () -> Unit,
     onPreview: () -> Unit,
     editMode: Boolean = false,
+    ingredientCatalog: List<Ingredient> = sampleIngredients,
+    onSaveDraft: (() -> Unit)? = null,
 ) {
+    val activeCatalog = remember(ingredientCatalog) {
+        ingredientCatalog.ifEmpty { sampleIngredients }
+    }
+    fun findCatalog(name: String): Ingredient? = activeCatalog.firstOrNull {
+        it.catalogId != null && ingredientKey(it.name) == ingredientKey(name)
+    } ?: catalogIngredient(name)
+    val hasCoverPhoto = !draft.localPhotoUri.isNullOrBlank() || draft.thumbnailUrl.isNotBlank() || draft.image != null
     var submitted by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -110,7 +120,7 @@ internal fun RecipeCreationScreen(
             }
         }
         item("artwork") {
-            Text("Ảnh công thức", style = MaterialTheme.typography.titleMedium)
+            Text("Ảnh bìa công thức (bắt buộc khi đăng công khai)", style = MaterialTheme.typography.titleMedium)
             PhotoControls(
                 draft.localPhotoUri, draft.image, "ảnh công thức", isSavingPhoto,
                 onChoose = { choosePhoto("cover") },
@@ -120,6 +130,7 @@ internal fun RecipeCreationScreen(
                 },
             )
             if (isSavingPhoto) Text("Đang kiểm tra ảnh…")
+            if (submitted && !hasCoverPhoto) FormError("Vui lòng chọn ảnh bìa trước khi đăng công khai (hoặc chọn Lưu bản nháp).")
             if (photoErrorTarget == "cover") photoError?.let { FormError(it) }
         }
         item("dietary-tags") {
@@ -145,18 +156,19 @@ internal fun RecipeCreationScreen(
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecipeField("Tên nguyên liệu ${index + 1}", ingredient.name, { name ->
-                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name, unit = catalogIngredient(name)?.unit.orEmpty()))))
+                        val matched = findCatalog(name)
+                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = name, unit = matched?.unit.orEmpty()))))
                     }, error = when {
-                        submitted && catalogIngredient(ingredient.name) == null -> "Chọn nguyên liệu từ danh mục."
+                        submitted && findCatalog(ingredient.name) == null -> "Chọn nguyên liệu từ danh mục."
                         submitted && duplicates -> "Nguyên liệu đã có trong công thức."
                         else -> null
                     })
-                    if (nameKey.isNotEmpty() && catalogIngredient(ingredient.name) == null) {
+                    if (nameKey.isNotEmpty() && findCatalog(ingredient.name) == null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            sampleIngredients.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
+                            activeCatalog.filter { ingredientKey(it.name).contains(nameKey) }.take(4).forEach { item ->
                                 SuggestionChip(onClick = {
                                     onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(name = item.name, unit = item.unit))))
-                                }, label = { Text(item.name) })
+                                }, label = { Text("${item.name} (${item.unit})") })
                             }
                         }
                     }
@@ -165,10 +177,19 @@ internal fun RecipeCreationScreen(
                     }, error = "Nhập số lượng dương, ví dụ 1,5.".takeIf {
                         submitted && recipeQuantity(ingredient.quantity) == null
                     }, numeric = true, decimal = true)
-                    val catalogUnit = catalogIngredient(ingredient.name)?.unit
-                    IngredientUnitPicker(ingredient.unit.ifBlank { catalogUnit.orEmpty() }, { unit ->
-                        onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(unit = unit))))
-                    })
+                    val catalogUnit = findCatalog(ingredient.name)?.unit ?: ingredient.unit
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        shape = MaterialTheme.shapes.small,
+                    ) {
+                        Text(
+                            text = if (catalogUnit.isNotBlank()) "Đơn vị chuẩn (khóa theo từ điển): $catalogUnit"
+                                   else "Đơn vị chuẩn: chọn nguyên liệu để tự điền",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     RecipeField("Ghi chú : ", ingredient.note, { note ->
                         onChange(draft.copy(ingredients = draft.ingredients.replacing(index, ingredient.copy(note = note))))
                     })
@@ -217,11 +238,22 @@ internal fun RecipeCreationScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onChange(draft.addStep()) }) { Text("Thêm bước nấu") }
                 if (submitted && !draft.isValid) FormError("Kiểm tra các trường còn trống hoặc sai định dạng.")
+                if (onSaveDraft != null) {
+                    OutlinedButton(
+                        shape = MaterialTheme.shapes.small,
+                        onClick = {
+                            submitted = true
+                            if (!isSavingPhoto && draft.isValid) onSaveDraft()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isSavingPhoto,
+                    ) { Text("Lưu bản nháp (DRAFT)") }
+                }
                 CookMateButton(
-                    "Xem trước",
+                    "Xem trước & Đăng công khai",
                     {
                         submitted = true
-                        if (!isSavingPhoto && draft.isValid) onPreview()
+                        if (!isSavingPhoto && draft.isValid && hasCoverPhoto) onPreview()
                     },
                     Modifier.fillMaxWidth(),
                     enabled = !isSavingPhoto,

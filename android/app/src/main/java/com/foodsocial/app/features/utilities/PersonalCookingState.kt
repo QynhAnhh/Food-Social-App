@@ -27,6 +27,14 @@ internal class PersonalCookingState(
         shopping = items.fold(shopping) { list, item -> list.addShoppingItem(item) }
     }
 
+    fun replaceShopping(items: List<ShoppingItem>) {
+        shopping = items
+    }
+
+    fun replaceShoppingItem(localId: String, remote: ShoppingItem) {
+        shopping = shopping.map { if (it.id == localId) remote else it }
+    }
+
     fun saveShopping(item: ShoppingItem) {
         if (shopping.any { it.id == item.id }) {
             shopping = shopping.map { if (it.id == item.id) it.copy(quantity = item.quantity, unit = item.unit) else it }

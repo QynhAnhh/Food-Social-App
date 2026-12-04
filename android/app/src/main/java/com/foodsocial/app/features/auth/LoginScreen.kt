@@ -6,10 +6,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -24,18 +20,23 @@ import com.foodsocial.app.ui.theme.LoginCream
 import com.foodsocial.app.ui.theme.LoginForestGreen
 import com.foodsocial.app.ui.theme.LoginInk
 
+/**
+ * Màn Đăng nhập Google thực tế (Firebase Auth + Credential Manager),
+ * đã bỏ hoàn toàn hộp thoại đăng nhập mô phỏng.
+ */
 @Composable
 fun LoginScreen(
     onGoogleLoginClick: () -> Unit,
-    onReturningSampleClick: () -> Unit,
     onGuestClick: () -> Unit,
+    isSigningIn: Boolean = false,
 ) {
-    var showGooglePreview by rememberSaveable { mutableStateOf(false) }
     Surface(color = LoginCream, contentColor = LoginInk, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
             Column(
-                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = viewportHeight)
                     .padding(horizontal = 28.dp, vertical = 28.dp),
@@ -58,13 +59,14 @@ fun LoginScreen(
                     CookMateWordmark()
                 }
                 Text(
-                    "Đăng nhập để thiết lập hồ sơ và lưu món yêu thích trong phiên mẫu của bạn.",
+                    "Đăng nhập bằng tài khoản Google để đồng bộ công thức, tủ lạnh thông minh và thông báo.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
                 Button(
-                    onClick = { showGooglePreview = true },
+                    onClick = onGoogleLoginClick,
+                    enabled = !isSigningIn,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -73,53 +75,29 @@ fun LoginScreen(
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                 ) {
-                    CookMateArtwork(R.drawable.google_mark, Modifier.size(20.dp))
+                    if (isSigningIn) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        CookMateArtwork(R.drawable.google_mark, Modifier.size(20.dp))
+                    }
                     Spacer(Modifier.width(12.dp))
-                    Text("Tiếp tục với Google")
+                    Text(if (isSigningIn) "Đang đăng nhập..." else "Tiếp tục với Google")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HorizontalDivider(Modifier.weight(1f))
                     Text("hoặc", Modifier.padding(horizontal = 12.dp))
                     HorizontalDivider(Modifier.weight(1f))
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    TextButton(
-                        onClick = onGuestClick,
-                        colors = ButtonDefaults.textButtonColors(contentColor = LoginForestGreen),
-                    ) { Text("Dùng thử không cần tài khoản") }
-                    Text(
-                        "Chế độ mô phỏng · Dữ liệu cục bộ",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                TextButton(
+                    onClick = onGuestClick,
+                    enabled = !isSigningIn,
+                    colors = ButtonDefaults.textButtonColors(contentColor = LoginForestGreen),
+                ) { Text("Khám phá ở chế độ khách") }
             }
         }
-    }
-    if (showGooglePreview) {
-        AlertDialog(
-            onDismissRequest = { showGooglePreview = false },
-            title = { Text("Đăng nhập Google · Mô phỏng") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Chọn trạng thái tài khoản để thử luồng đăng nhập.")
-                    OutlinedButton(
-                        onClick = {
-                            showGooglePreview = false
-                            onReturningSampleClick()
-                        },
-                        shape = MaterialTheme.shapes.small,
-                    ) { Text("Tài khoản đã có hồ sơ") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showGooglePreview = false
-                    onGoogleLoginClick()
-                }) { Text("Tài khoản mới") }
-            },
-            dismissButton = { TextButton(onClick = { showGooglePreview = false }) { Text("Hủy") } },
-        )
     }
 }

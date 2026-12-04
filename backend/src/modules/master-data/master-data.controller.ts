@@ -115,6 +115,7 @@ export const createCustomIngredient = async (req: AuthRequest, res: Response) =>
 
   const result = await createCustomIngredientService({
     ...parsed.data,
+    isVerified: req.user?.role === 'ADMIN',
     createdBy: req.user!.id,
   });
 

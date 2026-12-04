@@ -226,7 +226,15 @@ export const getMyFavoriteRecipes = async (req: AuthRequest, res: Response) => {
   return res.status(200).json({
     success: true,
     message: 'Lấy danh sách món ăn yêu thích thành công.',
-    ...result,
+    data: {
+      items: result.data,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+    },
   });
 };
 

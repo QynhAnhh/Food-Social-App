@@ -5,8 +5,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.foodsocial.app.core.firebase.RealtimeFavoritesManager
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import kotlinx.coroutines.launch
@@ -32,15 +38,30 @@ internal fun RecipeDetailScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
     onStartCooking: () -> Unit,
-    onShopping: () -> Unit,
+    onShopping: (servingsMultiplier: Double) -> Unit,
     onOpenAuthor: (() -> Unit)? = null,
+    onReportRecipe: ((reasonCode: String, details: String) -> Unit)? = null,
     feedback: @Composable () -> Unit,
 ) {
+    val liveFavoritesCount by remember(recipe.id) {
+        RealtimeFavoritesManager.observeFavoritesCount(recipe.id)
+    }.collectAsState(initial = null)
+    var showServingsDialog by remember { mutableStateOf(false) }
+    var selectedMultiplier by remember { mutableDoubleStateOf(1.0) }
+    var showReportDialog by remember { mutableStateOf(false) }
+
     RecipeOverview(
         recipe = recipe,
         title = "Chi tiết món ăn",
         onBack = onBack,
-        favorite = { FavoriteButton(recipe, saved, onToggleFavorite) },
+        favorite = {
+            FavoriteButtonWithCount(
+                recipe = recipe,
+                saved = saved,
+                liveFavoritesCount = liveFavoritesCount,
+                onToggle = onToggleFavorite,
+            )
+        },
         showDetailsShortcut = true,
         onOpenAuthor = onOpenAuthor,
     ) {
@@ -51,10 +72,68 @@ internal fun RecipeDetailScreen(
             color = MaterialTheme.colorScheme.primary,
             textColor = MaterialTheme.colorScheme.onPrimary,
         )
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onShopping, modifier = Modifier.fillMaxWidth()) {
-            Text("Thêm nguyên liệu còn thiếu vào danh sách mua sắm")
+        OutlinedButton(
+            shape = MaterialTheme.shapes.small,
+            onClick = { showServingsDialog = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Thêm nguyên liệu vào danh sách mua sắm")
+        }
+        if (onReportRecipe != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { showReportDialog = true }) {
+                    Text("Báo cáo công thức", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
         feedback()
+    }
+
+    if (showServingsDialog) {
+        val options = listOf(0.5, 1.0, 1.5, 2.0, 3.0)
+        AlertDialog(
+            onDismissRequest = { showServingsDialog = false },
+            title = { Text("Chọn hệ số khẩu phần") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Công thức gốc: ${recipe.servings} khẩu phần. Chọn mức nhân định lượng để cộng dồn vào giỏ đi chợ:",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEach { mult ->
+                            val label = if (mult % 1.0 == 0.0) "${mult.toInt()}x (${(recipe.servings * mult).toInt()} phần)"
+                                        else "${mult}x"
+                            FilterChip(
+                                selected = selectedMultiplier == mult,
+                                onClick = { selectedMultiplier = mult },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showServingsDialog = false
+                    onShopping(selectedMultiplier)
+                }) { Text("Thêm vào giỏ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showServingsDialog = false }) { Text("Hủy") }
+            },
+        )
+    }
+
+    if (showReportDialog && onReportRecipe != null) {
+        ReportDialog(
+            title = "Báo cáo công thức",
+            onDismiss = { showReportDialog = false },
+            onSubmit = { reason, details ->
+                showReportDialog = false
+                onReportRecipe(reason, details)
+            },
+        )
     }
 }
 

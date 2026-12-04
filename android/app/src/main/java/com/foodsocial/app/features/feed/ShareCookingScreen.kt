@@ -1,4 +1,4 @@
-﻿package com.foodsocial.app.features.feed
+package com.foodsocial.app.features.feed
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,51 +23,99 @@ import com.foodsocial.app.domain.model.Recipe
 import com.foodsocial.app.features.profile.*
 import kotlinx.coroutines.launch
 
+/**
+ * Form chia sẻ thành quả sau khi nấu: đăng bình luận kèm tối đa 3 ảnh lên công thức gốc
+ * (POST /api/v1/social/recipes/:recipeId/comments), không nhân bản công thức.
+ */
 @Composable
-internal fun ShareCookingScreen(cook: PublicCook, recipe: Recipe, onBack: () -> Unit,
-                                initialCaption: String = "", initialPhoto: String? = null,
-                                onPublish: (String, String?) -> Unit) {
+internal fun ShareCookingScreen(
+    cook: PublicCook,
+    recipe: Recipe,
+    onBack: () -> Unit,
+    initialCaption: String = "",
+    initialPhotos: List<String> = emptyList(),
+    onPublishComment: (content: String, photoUris: List<String>) -> Unit,
+) {
     var caption by rememberSaveable { mutableStateOf(initialCaption) }
-    var uri by rememberSaveable { mutableStateOf(initialPhoto) }
+    var photos by rememberSaveable { mutableStateOf(ArrayList(initialPhotos.take(3))) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected ->
-        if (selected != null) {
+        if (selected != null && photos.size < 3) {
             busy = true
             scope.launch {
                 try {
                     val (saved, message) = storeLocalPhoto(context, selected, LocalPhotoType.CookingPost)
                     error = message
-                    if (saved != null) uri = saved
-                } finally { busy = false }
+                    if (saved != null) photos = ArrayList(photos + saved)
+                } finally {
+                    busy = false
+                }
             }
         }
     }
-    val preview by rememberLocalPhoto(uri)
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RecipeHeader("Chia sẻ công thức nấu ăn", onBack)
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RecipeHeader("Chia sẻ thành quả nấu ăn", onBack)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PublicCookAvatar(cook, Modifier.size(38.dp))
             Text(cook.name, fontWeight = FontWeight.Bold)
         }
-        Text(recipe.title, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(caption, { caption = it.take(1500) }, Modifier.fillMaxWidth(),
-            label = { Text("Mô tả hoặc cảm nhận") }, minLines = 3, shape = MaterialTheme.shapes.small)
-        OutlinedButton(enabled = !busy, onClick = {
-            launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }) { Text(if (uri == null) "Chọn ảnh món ăn" else "Đổi ảnh thành quả") }
-        preview?.let {
-            Image(it, "Xem trước ảnh thành quả", Modifier.fillMaxWidth().aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
-            TextButton(onClick = { uri = null; error = null }, enabled = !busy) { Text("Bỏ ảnh") }
+        ListItem(
+            headlineContent = { Text(recipe.title) },
+            supportingContent = { Text("Công thức gốc · ${recipe.author}") },
+            leadingContent = { RecipeImage(recipe, Modifier.size(56.dp)) },
+        )
+        OutlinedTextField(
+            caption,
+            { caption = it.take(1000) },
+            Modifier.fillMaxWidth(),
+            label = { Text("Cảm nhận sau khi nấu món này") },
+            minLines = 3,
+            shape = MaterialTheme.shapes.small,
+        )
+        OutlinedButton(
+            enabled = !busy && photos.size < 3,
+            onClick = { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        ) { Text("Thêm ảnh thành quả (${photos.size}/3)") }
+
+        if (photos.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                photos.forEachIndexed { idx, uri ->
+                    val bitmap by rememberLocalPhoto(uri)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        bitmap?.let {
+                            Image(
+                                it,
+                                "Ảnh thành quả ${idx + 1}",
+                                Modifier.size(88.dp).clip(MaterialTheme.shapes.small),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                        TextButton(
+                            onClick = { photos = ArrayList(photos.filterNot { it == uri }) },
+                            enabled = !busy,
+                        ) { Text("Bỏ") }
+                    }
+                }
+            }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        ListItem(headlineContent = { Text(recipe.title) }, supportingContent = { Text("Công thức gốc · ${recipe.author}") },
-            leadingContent = { RecipeImage(recipe, Modifier.size(56.dp)) })
-        CookMateButton("Đăng công thức", { onPublish(caption, uri) }, Modifier.fillMaxWidth(),
-            enabled = !busy)
+        CookMateButton(
+            "Đăng bình luận thành quả",
+            { onPublishComment(caption.trim(), photos.toList()) },
+            Modifier.fillMaxWidth(),
+            enabled = !busy && (caption.isNotBlank() || photos.isNotEmpty()),
+        )
     }
 }

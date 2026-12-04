@@ -67,6 +67,17 @@ internal fun ShoppingListScreen(
                             textDecoration = if (item.purchased) TextDecoration.LineThrough else null,
                         )
                         Text(item.amountLabel.ifBlank { "Không ghi định lượng" }, style = MaterialTheme.typography.bodySmall)
+                        if (item.sources.isNotEmpty()) {
+                            val sourceText = item.sources.joinToString(" · ") { src ->
+                                val qtyPart = src.addedQuantity?.stripTrailingZeros()?.toPlainString()?.let { " ($it ${item.unit})" }.orEmpty()
+                                "${src.recipeTitle}$qtyPart"
+                            }
+                            Text(
+                                "Nguồn: $sourceText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
                 Row(Modifier.padding(horizontal = 8.dp)) {
