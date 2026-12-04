@@ -522,7 +522,13 @@ private fun CookMateNavigation(
         viewModelFactory {
             initializer {
                 val preferences = context.getSharedPreferences("cookmate-ai-history-$accountKey", Context.MODE_PRIVATE)
-                AiAssistantViewModel(RemoteAiChatRepository(BuildConfig.AI_BASE_URL), AiChatHistoryStore(preferences))
+                AiAssistantViewModel(
+                    RemoteAiChatRepository(
+                        baseUrl = BuildConfig.AI_BASE_URL,
+                        tokenProvider = { forceRefresh -> FirebaseAuthManager.getFreshIdToken(forceRefresh) },
+                    ),
+                    AiChatHistoryStore(preferences),
+                )
             }
         }
     }

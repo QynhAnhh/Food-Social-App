@@ -20,32 +20,63 @@ internal data class AiChatRequest(val message: String, val sessionId: String?)
 
 internal data class AiChatResponse(val answer: String, val sessionId: String)
 
-internal class AiChatException(message: String, val sessionExpired: Boolean = false) : Exception(message)
+internal class AiChatException(
+    message: String,
+    val sessionExpired: Boolean = false,
+    val unauthorized: Boolean = false,
+) : Exception(message)
 
-internal class RemoteAiChatRepository(private val baseUrl: String) : AiChatRepository {
+/**
+ * Cung cấp Firebase ID Token cho CookMate AI (bản deploy yêu cầu `Authorization: Bearer <idToken>`).
+ * `forceRefresh = true` được dùng khi server trả 401 để lấy token mới và thử lại 1 lần.
+ */
+internal typealias AiTokenProvider = suspend (forceRefresh: Boolean) -> String?
+
+/** Tạo request POST /api/v1/chat (tách riêng để kiểm thử header/body mà không cần mạng). */
+internal fun buildAiChatHttpRequest(baseUrl: String, request: AiChatRequest, idToken: String?): Request {
+    val json = JSONObject().put("message", request.message)
+    request.sessionId?.let { json.put("session_id", it) }
+    return Request.Builder()
+        .url("${baseUrl.trimEnd('/')}/api/v1/chat")
+        .apply { if (!idToken.isNullOrBlank()) header("Authorization", "Bearer $idToken") }
+        .post(json.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        .build()
+}
+
+internal class RemoteAiChatRepository(
+    private val baseUrl: String,
+    private val tokenProvider: AiTokenProvider = { null },
+    transport: (suspend (AiChatRequest, String?) -> AiChatResponse)? = null,
+) : AiChatRepository {
+    private val send: suspend (AiChatRequest, String?) -> AiChatResponse = transport ?: ::post
     override suspend fun reply(request: AiChatRequest): AiChatResponse {
         if (baseUrl.isBlank()) throw AiChatException("CookMate AI chưa được cấu hình cho bản này.")
         if (validAiPrompt(request.message) == null) {
             throw AiChatException("Hãy nhập câu hỏi từ 1 đến 700 ký tự.")
         }
         return try {
-            post(request)
+            postAuthorized(request)
         } catch (error: AiChatException) {
             if (!error.sessionExpired || request.sessionId == null) throw error
-            post(request.copy(sessionId = null))
+            postAuthorized(request.copy(sessionId = null))
         }
     }
 
-    private suspend fun post(request: AiChatRequest): AiChatResponse =
+    private suspend fun postAuthorized(request: AiChatRequest): AiChatResponse {
+        val token = tokenProvider(false)
+        return try {
+            send(request, token)
+        } catch (error: AiChatException) {
+            if (!error.unauthorized || token == null) throw error
+            // Token có thể vừa hết hạn: làm mới và thử lại đúng 1 lần
+            val refreshed = tokenProvider(true) ?: throw error
+            send(request, refreshed)
+        }
+    }
+
+    private suspend fun post(request: AiChatRequest, idToken: String?): AiChatResponse =
         suspendCancellableCoroutine { continuation ->
-            val json = JSONObject().put("message", request.message)
-            request.sessionId?.let { json.put("session_id", it) }
-            val call = client.newCall(
-                Request.Builder()
-                    .url("${baseUrl.trimEnd('/')}/api/v1/chat")
-                    .post(json.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build(),
-            )
+            val call = client.newCall(buildAiChatHttpRequest(baseUrl, request, idToken))
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -71,6 +102,7 @@ internal class RemoteAiChatRepository(private val baseUrl: String) : AiChatRepos
             val expired = response.code == 404 &&
                 runCatching { JSONObject(body).optString("code") }.getOrNull() == "session_not_found"
             val message = when (response.code) {
+                401 -> "Vui lòng đăng nhập bằng Google để sử dụng CookMate AI."
                 404 -> "Phiên trò chuyện không còn khả dụng."
                 422 -> "Câu hỏi không hợp lệ. Hãy nhập từ 1 đến 700 ký tự."
                 429 -> "CookMate AI đang bận. Hãy thử lại sau."
@@ -78,7 +110,7 @@ internal class RemoteAiChatRepository(private val baseUrl: String) : AiChatRepos
                 504 -> "CookMate AI đã hết thời gian trả lời."
                 else -> "CookMate AI gặp lỗi khi xử lý câu hỏi."
             }
-            throw AiChatException(message, sessionExpired = expired)
+            throw AiChatException(message, sessionExpired = expired, unauthorized = response.code == 401)
         }
         val json = JSONObject(body)
         val answer = json.getString("answer")
