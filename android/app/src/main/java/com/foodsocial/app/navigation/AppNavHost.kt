@@ -13,11 +13,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.ui.unit.dp
+import com.foodsocial.app.BuildConfig
 import com.foodsocial.app.features.ai_assistant.AiAssistantScreen
 import com.foodsocial.app.features.ai_assistant.AiChatHistoryScreen
 import com.foodsocial.app.features.ai_assistant.AiAssistantViewModel
 import com.foodsocial.app.features.ai_assistant.AiChatHistoryStore
-import com.foodsocial.app.features.ai_assistant.MockAiChatRepository
+import com.foodsocial.app.features.ai_assistant.RemoteAiChatRepository
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -521,7 +522,7 @@ private fun CookMateNavigation(
         viewModelFactory {
             initializer {
                 val preferences = context.getSharedPreferences("cookmate-ai-history-$accountKey", Context.MODE_PRIVATE)
-                AiAssistantViewModel(MockAiChatRepository(), AiChatHistoryStore(preferences))
+                AiAssistantViewModel(RemoteAiChatRepository(BuildConfig.AI_BASE_URL), AiChatHistoryStore(preferences))
             }
         }
     }
@@ -664,7 +665,7 @@ private fun CookMateNavigation(
                 )
             }
             composable(AppDestination.AiAssistant.route) { entry ->
-                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = entry, factory = aiFactory)
+                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = entry, key = accountKey, factory = aiFactory)
                 AiAssistantScreen(
                     model,
                     onBack = { navController.popBackStack() },
@@ -673,7 +674,7 @@ private fun CookMateNavigation(
             }
             composable(AppDestination.AiChatHistory.route) { entry ->
                 val chatEntry = remember(entry) { navController.getBackStackEntry(AppDestination.AiAssistant.route) }
-                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = chatEntry, factory = aiFactory)
+                val model: AiAssistantViewModel = viewModel(viewModelStoreOwner = chatEntry, key = accountKey, factory = aiFactory)
                 AiChatHistoryScreen(model, onBack = { navController.popBackStack() })
             }
             composable(AppDestination.Categories.route) {

@@ -9,6 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.draw.clip
 import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
@@ -78,9 +82,25 @@ internal fun AiMessageBubble(message: AiChatMessage) {
             contentColor = if (user) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         ) {
             Column(Modifier.padding(12.dp)) {
-                if (!user) Text("CookMate AI · Mẫu", style = MaterialTheme.typography.labelLarge,
+                if (!user) Text(if (message.fromApi) "CookMate AI" else "CookMate AI · Mẫu",
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary)
-                Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                if (user) {
+                    Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    val answer = remember(message.text) {
+                        buildAnnotatedString {
+                            var start = 0
+                            for (bold in aiBoldText.findAll(message.text)) {
+                                append(message.text.substring(start, bold.range.first))
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold.groupValues[1]) }
+                                start = bold.range.last + 1
+                            }
+                            append(message.text.substring(start))
+                        }
+                    }
+                    Text(answer, style = MaterialTheme.typography.bodyMedium)
+                }
                 if (!user) TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("CookMate AI", message.text))) } }) {
                     Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -91,8 +111,10 @@ internal fun AiMessageBubble(message: AiChatMessage) {
     }
 }
 
+private val aiBoldText = Regex("\\*\\*([^*\\n]+)\\*\\*")
+
 @Composable
-internal fun AiProcessing(status: AiReplyStatus, onRetry: () -> Unit) {
+internal fun AiProcessing(status: AiReplyStatus, error: String?, canRetry: Boolean, onRetry: () -> Unit) {
     when (status) {
         AiReplyStatus.Sending -> Text("Đang gửi…", style = MaterialTheme.typography.bodyMedium)
         AiReplyStatus.Thinking -> {
@@ -110,8 +132,8 @@ internal fun AiProcessing(status: AiReplyStatus, onRetry: () -> Unit) {
             }
         }
         AiReplyStatus.Failed -> {
-            Text("Chưa nhận được câu trả lời.", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = onRetry) { Text("Thử lại") }
+            Text(error ?: "Chưa nhận được câu trả lời.", color = MaterialTheme.colorScheme.error)
+            if (canRetry) TextButton(onClick = onRetry) { Text("Thử lại") }
         }
     }
 }

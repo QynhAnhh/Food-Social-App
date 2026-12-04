@@ -20,7 +20,7 @@ internal class AiAssistantViewModel(
     private val jobs = mutableMapOf<String, Job>()
 
     fun type(text: String) {
-        state = state.copy(drafts = state.drafts + (state.activeId to text.take(AiMessageLimit)))
+        state = state.copy(drafts = state.drafts + (state.activeId to text))
     }
 
     fun newChat() {
@@ -42,6 +42,7 @@ internal class AiAssistantViewModel(
             activeId = state.activeId.takeUnless { it == id },
             drafts = state.drafts - id,
             replies = state.replies - id,
+            errors = state.errors - id,
         )
         save(state.conversations.filterNot { it.id == id })
     }
@@ -54,6 +55,7 @@ internal class AiAssistantViewModel(
         val chat = AiConversation(
             id, previous?.title ?: prompt.lineSequence().first().take(AiTitleLimit),
             previous?.messages.orEmpty() + AiChatMessage(AiRole.User, prompt),
+            previous?.apiSessionId,
         )
         state = state.copy(activeId = id, drafts = state.drafts - id - null)
         save(listOf(chat) + state.conversations.filterNot { it.id == id })
@@ -62,25 +64,32 @@ internal class AiAssistantViewModel(
 
     fun retry() {
         val chat = state.active ?: return
-        if (state.status == AiReplyStatus.Failed) requestReply(chat)
+        if (state.status == AiReplyStatus.Failed && validAiPrompt(chat.messages.last().text) != null) {
+            requestReply(chat)
+        }
     }
 
     private fun requestReply(chat: AiConversation) {
         setReply(chat.id, AiReplyStatus.Sending)
+        state = state.copy(errors = state.errors - chat.id)
         jobs[chat.id] = viewModelScope.launch {
             try {
                 delay(160)
                 setReply(chat.id, AiReplyStatus.Thinking)
-                val reply = repository.reply(chat.messages).trim()
-                check(reply.isNotEmpty())
+                val reply = repository.reply(AiChatRequest(chat.messages.last().text, chat.apiSessionId))
                 save(state.conversations.map {
-                    if (it.id == chat.id) it.copy(messages = it.messages + AiChatMessage(AiRole.Assistant, reply))
+                    if (it.id == chat.id) it.copy(
+                        messages = it.messages + AiChatMessage(AiRole.Assistant, reply.answer, fromApi = true),
+                        apiSessionId = reply.sessionId,
+                    )
                     else it
                 })
                 setReply(chat.id, null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                val message = (error as? AiChatException)?.message ?: "Chưa nhận được câu trả lời."
+                state = state.copy(errors = state.errors + (chat.id to message))
                 setReply(chat.id, AiReplyStatus.Failed)
             } finally {
                 jobs.remove(chat.id)

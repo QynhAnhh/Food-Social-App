@@ -12,10 +12,19 @@ internal class AiChatHistoryStore(private val preferences: SharedPreferences) {
             runCatching {
                 val item = array.getJSONObject(index)
                 val messages = item.getJSONArray("messages")
-                AiConversation(item.getString("id"), item.getString("title"), List(messages.length()) { i ->
-                    val message = messages.getJSONObject(i)
-                    AiChatMessage(AiRole.valueOf(message.getString("role")), message.getString("text"))
-                })
+                AiConversation(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    messages = List(messages.length()) { i ->
+                        val message = messages.getJSONObject(i)
+                        AiChatMessage(
+                            AiRole.valueOf(message.getString("role")),
+                            message.getString("text"),
+                            fromApi = message.optBoolean("from_api"),
+                        )
+                    },
+                    apiSessionId = item.optString("session_id").takeIf(aiSessionIdPattern::matches),
+                )
             }.getOrNull()
         }.filterNotNull()
     }
@@ -25,9 +34,11 @@ internal class AiChatHistoryStore(private val preferences: SharedPreferences) {
         conversations.forEach { chat ->
             val messages = JSONArray()
             chat.messages.forEach { message ->
-                messages.put(JSONObject().put("role", message.role.name).put("text", message.text))
+                messages.put(JSONObject().put("role", message.role.name).put("text", message.text)
+                    .put("from_api", message.fromApi))
             }
-            array.put(JSONObject().put("id", chat.id).put("title", chat.title).put("messages", messages))
+            array.put(JSONObject().put("id", chat.id).put("title", chat.title).put("messages", messages)
+                .put("session_id", chat.apiSessionId))
         }
         preferences.edit().putString("history", array.toString()).apply()
     }

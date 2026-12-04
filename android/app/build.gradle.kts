@@ -35,9 +35,13 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "AI_BASE_URL", "\"\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "AI_BASE_URL", "\"http://10.0.2.2:8000\"")
+        }
         release {
             optimization {
                 enable = true
