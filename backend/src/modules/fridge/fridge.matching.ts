@@ -85,6 +85,7 @@ export async function matchFridgeRecipes(
   // và TUYỆT ĐỐI KHÔNG chứa bất kỳ nguyên liệu gây dị ứng nào
   const candidateRecipes = await prismaClient.recipe.findMany({
     where: {
+      status: 'PUBLISHED',
       ingredients: {
         some: {
           ingredientId: { in: fridgeIngredientIds },
@@ -123,17 +124,24 @@ export async function matchFridgeRecipes(
     const totalIngredients = recipe.ingredients.length;
     const matchedIngredients: MatchedIngredient[] = [];
     const missingIngredients: MissingIngredient[] = [];
+    let matchedScore = 0;
 
     for (const reqIng of recipe.ingredients) {
       const inFridgeQty = fridgeMap.get(reqIng.ingredientId);
 
       if (inFridgeQty !== undefined) {
+        const isEnoughQuantity = inFridgeQty >= reqIng.quantity;
+        matchedScore += isEnoughQuantity
+          ? 1
+          : reqIng.quantity > 0
+            ? Math.max(0, Math.min(1, inFridgeQty / reqIng.quantity))
+            : 1;
         matchedIngredients.push({
           ingredientId: reqIng.ingredientId,
           name: reqIng.ingredient.name,
           requiredQuantity: reqIng.quantity,
           availableQuantity: inFridgeQty,
-          isEnoughQuantity: inFridgeQty >= reqIng.quantity,
+          isEnoughQuantity,
           unit: reqIng.ingredient.standardUnit,
         });
       } else {
@@ -148,7 +156,7 @@ export async function matchFridgeRecipes(
 
     const matchPercentage =
       totalIngredients > 0
-        ? Math.round((matchedIngredients.length / totalIngredients) * 100)
+        ? Math.round((matchedScore / totalIngredients) * 100)
         : 0;
 
     return {

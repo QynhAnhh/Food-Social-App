@@ -8,6 +8,7 @@ import {
   removeShoppingListItem,
   removeRecipeFromShoppingList,
   clearShoppingList,
+  addMissingFromRecipeService,
 } from '../src/modules/shopping-list/shopping-list.service';
 import { AppError } from '../src/common/errors';
 
@@ -345,6 +346,66 @@ describe('Task 3: Logic Cộng dồn định lượng Giỏ đi chợ & Truy v�
         where: { userId },
       });
       expect(result.deletedCount).toBe(5);
+    });
+
+    it('13. addMissingFromRecipeService - Cộng dồn khi nguyên liệu đã có từ món khác (tránh lỗi P2002)', async () => {
+      prismaMock.recipe.findUnique.mockResolvedValueOnce({
+        id: 'rec-2',
+        title: 'Phở Bò',
+        ingredients: [
+          {
+            ingredientId: 1,
+            quantity: 200,
+            note: null,
+            ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram' },
+          },
+        ],
+      });
+      prismaMock.userFridgeItem.findMany.mockResolvedValueOnce([]);
+      prismaMock.shoppingListItem.findUnique
+        .mockResolvedValueOnce({
+          id: 'item-uuid-1',
+          userId,
+          ingredientId: 1,
+          quantity: 300,
+          sourceRecipeId: 'rec-1',
+          isChecked: true,
+        })
+        .mockResolvedValueOnce({
+          id: 'item-uuid-1',
+          userId,
+          ingredientId: 1,
+          quantity: 500,
+          isChecked: false,
+          note: null,
+          ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram', imageUrl: null },
+          sourceRecipe: { id: 'rec-1', title: 'Bò Xào', thumbnailUrl: null },
+          sources: [
+            { recipeId: 'rec-1', addedQuantity: 300, recipe: { id: 'rec-1', title: 'Bò Xào', thumbnailUrl: null } },
+            { recipeId: 'rec-2', addedQuantity: 200, recipe: { id: 'rec-2', title: 'Phở Bò', thumbnailUrl: null } },
+          ],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      prismaMock.shoppingListItem.update.mockResolvedValueOnce({ id: 'item-uuid-1' });
+      prismaMock.shoppingListRecipeSource.findUnique.mockResolvedValueOnce(null);
+      prismaMock.shoppingListRecipeSource.create.mockResolvedValueOnce({});
+
+      const result = await addMissingFromRecipeService(userId, 'rec-2', { subtractFridge: true }, prismaMock as any);
+
+      expect(prismaMock.shoppingListItem.create).not.toHaveBeenCalled();
+      expect(prismaMock.shoppingListItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-uuid-1' },
+        data: expect.objectContaining({
+          quantity: 500,
+          totalQuantity: 500,
+          isChecked: false,
+          isPurchased: false,
+        }),
+      });
+      expect(result.addedItems).toHaveLength(1);
+      expect(result.addedItems[0].quantity).toBe(500);
+      expect(result.addedItems[0].sources).toHaveLength(2);
     });
   });
 });

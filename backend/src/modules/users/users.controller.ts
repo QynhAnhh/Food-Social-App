@@ -28,29 +28,25 @@ const upload = multer({
   },
 });
 
+const nicknameFieldSchema = z
+  .string()
+  .min(3, 'Nickname phải có tối thiểu 3 ký tự.')
+  .max(30, 'Nickname không được vượt quá 30 ký tự.')
+  .regex(
+    nicknameRegex,
+    'Nickname chỉ được chứa chữ thường, số, dấu chấm và dấu gạch dưới.',
+  )
+  .refine(
+    (val) => !val.startsWith('.') && !val.endsWith('.'),
+    'Nickname không được bắt đầu hoặc kết thúc bằng dấu chấm.',
+  );
+
 const setupNicknameSchema = z.object({
-  nickname: z
-    .string()
-    .min(3, 'Nickname phải có tối thiểu 3 ký tự.')
-    .max(30, 'Nickname không được vượt quá 30 ký tự.')
-    .regex(
-      /^[a-z0-9._]+$/,
-      'Nickname chỉ được chứa chữ thường, số, dấu chấm và dấu gạch dưới.',
-    )
-    .refine(
-      (val) => !val.startsWith('.') && !val.endsWith('.'),
-      'Nickname không được bắt đầu hoặc kết thúc bằng dấu chấm.',
-    ),
+  nickname: nicknameFieldSchema,
 });
 
 const updateProfileSchema = z.object({
-  nickname: z
-    .string()
-    .regex(
-      nicknameRegex,
-      'Nickname chỉ chứa chữ cái, số, dấu chấm hoặc gạch dưới (3-20 ký tự)',
-    )
-    .optional(),
+  nickname: nicknameFieldSchema.optional(),
 
   fullName: z
     .string()

@@ -92,4 +92,33 @@ describe('Smart Fridge & Recommendations APIs', () => {
     expect(res.body.data[0].id).toBe('rec-full'); // Khớp 100% phải xếp đầu
     expect(res.body.data[1].id).toBe('rec-half'); // Khớp 50% xếp sau
   });
+
+  it('5. POST /fridge/items - Cộng dồn định lượng khi nguyên liệu đã có trong tủ lạnh', async () => {
+    prismaMock.userFridgeItem.findUnique.mockResolvedValueOnce({
+      id: 'fridge-item-1',
+      userId: 'user-uuid-1',
+      ingredientId: 1,
+      quantity: 200,
+    });
+    prismaMock.userFridgeItem.update.mockResolvedValueOnce({
+      id: 'fridge-item-1',
+      ingredientId: 1,
+      quantity: 500,
+      expiryDate: null,
+      ingredient: { id: 1, name: 'Thịt bò thăn', standardUnit: 'gram' },
+    });
+
+    const res = await request(app)
+      .post('/api/v1/fridge/items')
+      .set(AUTH_HEADER)
+      .send({ ingredientId: 1, quantity: 300 });
+
+    expect(res.status).toBe(201);
+    expect(prismaMock.userFridgeItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'fridge-item-1' },
+        data: { quantity: 500 },
+      }),
+    );
+  });
 });

@@ -64,22 +64,41 @@ export async function addFridgeItemService(
   const db: any = prismaClient;
   const { ingredientId, quantity, expiryDate } = data;
 
-  const item = await db.userFridgeItem.upsert({
-    where: {
-      userId_ingredientId: { userId, ingredientId },
-    },
-    update: {
-      quantity,
-      expiryDate: expiryDate ? new Date(expiryDate) : null,
-    },
-    create: {
-      userId,
-      ingredientId,
-      quantity,
-      expiryDate: expiryDate ? new Date(expiryDate) : null,
-    },
-    include: { ingredient: true },
-  });
+  const existing = typeof db.userFridgeItem.findUnique === 'function'
+    ? await db.userFridgeItem.findUnique({
+        where: { userId_ingredientId: { userId, ingredientId } },
+      })
+    : null;
+
+  const item = existing
+    ? await db.userFridgeItem.update({
+        where: { id: existing.id },
+        data: {
+          quantity: Number((existing.quantity + quantity).toFixed(2)),
+          ...(expiryDate !== undefined && {
+            expiryDate: expiryDate ? new Date(expiryDate) : null,
+          }),
+        },
+        include: { ingredient: true },
+      })
+    : await db.userFridgeItem.upsert({
+        where: {
+          userId_ingredientId: { userId, ingredientId },
+        },
+        update: {
+          quantity,
+          ...(expiryDate !== undefined && {
+            expiryDate: expiryDate ? new Date(expiryDate) : null,
+          }),
+        },
+        create: {
+          userId,
+          ingredientId,
+          quantity,
+          expiryDate: expiryDate ? new Date(expiryDate) : null,
+        },
+        include: { ingredient: true },
+      });
 
   return {
     id: item.id,

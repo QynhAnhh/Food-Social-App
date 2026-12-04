@@ -13,7 +13,16 @@ import {
   deleteImageByUrl,
 } from '../../common/services/storage.service';
 
-export const nicknameRegex = /^[a-zA-Z0-9_.]{3,20}$/;
+export const nicknameRegex = /^[a-z0-9._]{3,30}$/;
+
+export function isValidNicknameFormat(rawNickname: string): boolean {
+  const nickname = rawNickname.trim();
+  return (
+    nicknameRegex.test(nickname) &&
+    !nickname.startsWith('.') &&
+    !nickname.endsWith('.')
+  );
+}
 
 export interface UserStats {
   recipesCount: number;
@@ -106,9 +115,9 @@ export async function checkNicknameAvailability(
   const db: any = prismaClient;
   const nickname = rawNickname.trim();
 
-  if (!nicknameRegex.test(nickname)) {
+  if (!isValidNicknameFormat(nickname)) {
     throw new BadRequestError(
-      'Nickname chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới (3-20 ký tự).',
+      'Nickname chỉ gồm chữ thường không dấu, số, dấu chấm hoặc gạch dưới (3-30 ký tự, không bắt đầu/kết thúc bằng dấu chấm).',
       ErrorCodes.USER_INVALID_NICKNAME_FORMAT,
     );
   }
@@ -346,11 +355,11 @@ export async function getPublicProfileService(
 
   const [recipesCount, followersCount, followingCount, recentRecipes, isFollowing] =
     await Promise.all([
-      db.recipe.count({ where: { authorId: user.id } }),
+      db.recipe.count({ where: { authorId: user.id, status: 'PUBLISHED' } }),
       db.follow.count({ where: { followingId: user.id } }),
       db.follow.count({ where: { followerId: user.id } }),
       db.recipe.findMany({
-        where: { authorId: user.id },
+        where: { authorId: user.id, status: 'PUBLISHED' },
         take: 10,
         orderBy: { createdAt: 'desc' },
         include: {

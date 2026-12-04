@@ -484,9 +484,65 @@ export const formatShoppingItem = (item: any) => ({
         title: 'Thêm thủ công',
         thumbnailUrl: null,
       },
+  sources: Array.isArray(item.sources)
+    ? item.sources.map((s: any) => ({
+        recipeId: s.recipe?.id ?? s.recipeId,
+        recipeTitle: s.recipe?.title ?? null,
+        recipeThumbnail: s.recipe?.thumbnailUrl ?? null,
+        addedQuantity: s.addedQuantity,
+      }))
+    : [],
   createdAt: item.createdAt,
   updatedAt: item.updatedAt,
 });
+
+const SHOPPING_ITEM_INCLUDE = {
+  ingredient: {
+    select: { id: true, name: true, standardUnit: true, imageUrl: true },
+  },
+  sourceRecipe: {
+    select: { id: true, title: true, thumbnailUrl: true },
+  },
+  sources: {
+    include: {
+      recipe: {
+        select: { id: true, title: true, thumbnailUrl: true },
+      },
+    },
+  },
+};
+
+async function upsertRecipeSourceContribution(
+  tx: any,
+  shoppingItemId: string,
+  recipeId: string,
+  addedQuantity: number,
+) {
+  const existingSource = await tx.shoppingListRecipeSource.findUnique({
+    where: {
+      shoppingItemId_recipeId: { shoppingItemId, recipeId },
+    },
+  });
+
+  if (existingSource) {
+    await tx.shoppingListRecipeSource.update({
+      where: {
+        shoppingItemId_recipeId: { shoppingItemId, recipeId },
+      },
+      data: {
+        addedQuantity: Number((existingSource.addedQuantity + addedQuantity).toFixed(2)),
+      },
+    });
+  } else {
+    await tx.shoppingListRecipeSource.create({
+      data: {
+        shoppingItemId,
+        recipeId,
+        addedQuantity,
+      },
+    });
+  }
+}
 
 export async function getShoppingListItems(
   userId: string,
@@ -498,16 +554,14 @@ export async function getShoppingListItems(
     where: {
       userId,
       ...(filter?.isChecked !== undefined && { isChecked: filter.isChecked }),
-      ...(filter?.sourceRecipeId && { sourceRecipeId: filter.sourceRecipeId }),
+      ...(filter?.sourceRecipeId && {
+        OR: [
+          { sourceRecipeId: filter.sourceRecipeId },
+          { sources: { some: { recipeId: filter.sourceRecipeId } } },
+        ],
+      }),
     },
-    include: {
-      ingredient: {
-        select: { id: true, name: true, standardUnit: true, imageUrl: true },
-      },
-      sourceRecipe: {
-        select: { id: true, title: true, thumbnailUrl: true },
-      },
-    },
+    include: SHOPPING_ITEM_INCLUDE,
     orderBy: [{ isChecked: 'asc' }, { createdAt: 'desc' }],
   });
 
@@ -561,54 +615,86 @@ export async function addShoppingItemEntry(
   }
 
   if (ingredientId) {
-    const existing = await db.shoppingListItem.findFirst({
-      where: {
-        userId,
-        ingredientId,
-        sourceRecipeId: sourceRecipeId ?? null,
-        isChecked: false,
-      },
-    });
-
-    if (existing) {
-      const updated = await db.shoppingListItem.update({
-        where: { id: existing.id },
-        data: { quantity: existing.quantity + quantity },
-        include: {
-          ingredient: {
-            select: { id: true, name: true, standardUnit: true, imageUrl: true },
-          },
-          sourceRecipe: {
-            select: { id: true, title: true, thumbnailUrl: true },
+    return db.$transaction(async (tx: any) => {
+      const existing = await tx.shoppingListItem.findUnique({
+        where: {
+          userId_ingredientId: {
+            userId,
+            ingredientId,
           },
         },
       });
 
+      if (existing) {
+        const nextQty = Number(((existing.quantity ?? 0) + quantity).toFixed(2));
+        await tx.shoppingListItem.update({
+          where: { id: existing.id },
+          data: {
+            quantity: nextQty,
+            totalQuantity: nextQty,
+            isChecked: false,
+            isPurchased: false,
+            ...(sourceRecipeId && !existing.sourceRecipeId ? { sourceRecipeId } : {}),
+            ...(note !== undefined && { note }),
+          },
+        });
+
+        if (sourceRecipeId) {
+          await upsertRecipeSourceContribution(tx, existing.id, sourceRecipeId, quantity);
+        }
+
+        const refreshed = await tx.shoppingListItem.findUnique({
+          where: { id: existing.id },
+          include: SHOPPING_ITEM_INCLUDE,
+        });
+
+        return {
+          item: formatShoppingItem(refreshed),
+          aggregated: true,
+        };
+      }
+
+      const created = await tx.shoppingListItem.create({
+        data: {
+          userId,
+          ingredientId,
+          customName: null,
+          quantity,
+          totalQuantity: quantity,
+          unit: resolvedUnit,
+          sourceRecipeId: sourceRecipeId ?? null,
+          note: note ?? null,
+        },
+      });
+
+      if (sourceRecipeId) {
+        await upsertRecipeSourceContribution(tx, created.id, sourceRecipeId, quantity);
+      }
+
+      const refreshed = await tx.shoppingListItem.findUnique({
+        where: { id: created.id },
+        include: SHOPPING_ITEM_INCLUDE,
+      });
+
       return {
-        item: formatShoppingItem(updated),
-        aggregated: true,
+        item: formatShoppingItem(refreshed),
+        aggregated: false,
       };
-    }
+    });
   }
 
   const created = await db.shoppingListItem.create({
     data: {
       userId,
-      ingredientId: ingredientId ?? null,
-      customName: ingredientId ? null : customName ?? null,
+      ingredientId: null,
+      customName: customName ?? null,
       quantity,
+      totalQuantity: quantity,
       unit: resolvedUnit,
       sourceRecipeId: sourceRecipeId ?? null,
       note: note ?? null,
     },
-    include: {
-      ingredient: {
-        select: { id: true, name: true, standardUnit: true, imageUrl: true },
-      },
-      sourceRecipe: {
-        select: { id: true, title: true, thumbnailUrl: true },
-      },
-    },
+    include: SHOPPING_ITEM_INCLUDE,
   });
 
   return {
@@ -658,46 +744,50 @@ export async function addMissingFromRecipeService(
 
       if (missingQty <= 0) continue;
 
-      const existing = await tx.shoppingListItem.findFirst({
+      const existing = await tx.shoppingListItem.findUnique({
         where: {
-          userId,
-          ingredientId: ri.ingredientId,
-          sourceRecipeId: recipeId,
-          isChecked: false,
+          userId_ingredientId: {
+            userId,
+            ingredientId: ri.ingredientId,
+          },
         },
       });
 
-      const saved = existing
-        ? await tx.shoppingListItem.update({
-            where: { id: existing.id },
-            data: { quantity: Number((existing.quantity + missingQty).toFixed(2)) },
-            include: {
-              ingredient: {
-                select: { id: true, name: true, standardUnit: true, imageUrl: true },
-              },
-              sourceRecipe: {
-                select: { id: true, title: true, thumbnailUrl: true },
-              },
-            },
-          })
-        : await tx.shoppingListItem.create({
-            data: {
-              userId,
-              ingredientId: ri.ingredientId,
-              quantity: missingQty,
-              unit: ri.ingredient.standardUnit,
-              sourceRecipeId: recipeId,
-              note: ri.note,
-            },
-            include: {
-              ingredient: {
-                select: { id: true, name: true, standardUnit: true, imageUrl: true },
-              },
-              sourceRecipe: {
-                select: { id: true, title: true, thumbnailUrl: true },
-              },
-            },
-          });
+      let savedId: string;
+      if (existing) {
+        const nextQty = Number(((existing.quantity ?? 0) + missingQty).toFixed(2));
+        await tx.shoppingListItem.update({
+          where: { id: existing.id },
+          data: {
+            quantity: nextQty,
+            totalQuantity: nextQty,
+            isChecked: false,
+            isPurchased: false,
+            ...(!existing.sourceRecipeId && { sourceRecipeId: recipeId }),
+          },
+        });
+        savedId = existing.id;
+      } else {
+        const created = await tx.shoppingListItem.create({
+          data: {
+            userId,
+            ingredientId: ri.ingredientId,
+            quantity: missingQty,
+            totalQuantity: missingQty,
+            unit: ri.ingredient.standardUnit,
+            sourceRecipeId: recipeId,
+            note: ri.note,
+          },
+        });
+        savedId = created.id;
+      }
+
+      await upsertRecipeSourceContribution(tx, savedId, recipeId, missingQty);
+
+      const saved = await tx.shoppingListItem.findUnique({
+        where: { id: savedId },
+        include: SHOPPING_ITEM_INCLUDE,
+      });
 
       results.push(formatShoppingItem(saved));
     }
@@ -730,15 +820,8 @@ export async function toggleShoppingItemService(
 
   const updated = await db.shoppingListItem.update({
     where: { id: itemId },
-    data: { isChecked: explicitValue },
-    include: {
-      ingredient: {
-        select: { id: true, name: true, standardUnit: true, imageUrl: true },
-      },
-      sourceRecipe: {
-        select: { id: true, title: true, thumbnailUrl: true },
-      },
-    },
+    data: { isChecked: explicitValue, isPurchased: explicitValue },
+    include: SHOPPING_ITEM_INCLUDE,
   });
 
   return formatShoppingItem(updated);
@@ -759,17 +842,16 @@ export async function updateShoppingItemEntry(
     throw new NotFoundError('Mục giỏ đi chợ không tồn tại.', ErrorCodes.SHOPPING_ITEM_NOT_FOUND);
   }
 
+  const payload = {
+    ...data,
+    ...(data.quantity !== undefined && { totalQuantity: data.quantity }),
+    ...(data.isChecked !== undefined && { isPurchased: data.isChecked }),
+  };
+
   const updated = await db.shoppingListItem.update({
     where: { id: itemId },
-    data,
-    include: {
-      ingredient: {
-        select: { id: true, name: true, standardUnit: true, imageUrl: true },
-      },
-      sourceRecipe: {
-        select: { id: true, title: true, thumbnailUrl: true },
-      },
-    },
+    data: payload,
+    include: SHOPPING_ITEM_INCLUDE,
   });
 
   return formatShoppingItem(updated);
