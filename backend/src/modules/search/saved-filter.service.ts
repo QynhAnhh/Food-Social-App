@@ -88,6 +88,30 @@ function buildFilterConfigSignature(source: {
   });
 }
 
+/**
+ * Chạy thao tác ghi bộ lọc trong một transaction và khóa dòng users của chủ sở hữu
+ * (SELECT ... FOR UPDATE). Các request đồng thời của cùng một user sẽ xếp hàng tuần tự,
+ * nên bước "bỏ mặc định cũ + đặt mặc định mới" không thể xen kẽ nhau và sinh ra
+ * 2 bộ lọc mặc định. Chỉ transaction thôi là chưa đủ ở mức READ COMMITTED, vì hai
+ * transaction vẫn có thể cùng đặt mặc định cho 2 dòng khác nhau.
+ */
+async function runWithUserFilterLock<T>(
+  db: any,
+  userId: string,
+  work: (tx: any) => Promise<T>,
+): Promise<T> {
+  if (typeof db.$transaction !== 'function') {
+    return work(db);
+  }
+
+  return db.$transaction(async (tx: any) => {
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${userId} FOR UPDATE`;
+    }
+    return work(tx);
+  });
+}
+
 async function assertNoDuplicateSavedFilter(
   db: any,
   userId: string,
@@ -198,14 +222,8 @@ export async function createSavedFilter(
     configSignature,
   });
 
-  // Nếu đặt làm bộ lọc mặc định, reset các bộ lọc mặc định cũ của user
-  if (isDefault) {
-    await db.savedFilter.updateMany({
-      where: { userId, isDefault: true },
-      data: { isDefault: false },
-    });
-  }
-
+  // Nếu đặt làm bộ lọc mặc định, reset các bộ lọc mặc định cũ của user trong cùng transaction
+  // (xem runWithUserFilterLock) để luôn chỉ có tối đa 1 bộ lọc mặc định.
   const createData: any = {
     userId,
     categoryId: categoryId || null,
@@ -248,14 +266,23 @@ export async function createSavedFilter(
     createData.sortBy = sortBy;
   }
 
-  // Tạo bản ghi saved_filters mới
-  const savedFilter = await db.savedFilter.create({
-    data: createData,
-    include: {
-      category: {
-        select: { id: true, name: true, slug: true },
+  // Tạo bản ghi saved_filters mới (reset mặc định cũ + tạo mới là một thao tác nguyên tử)
+  const savedFilter = await runWithUserFilterLock(db, userId, async (tx) => {
+    if (isDefault) {
+      await tx.savedFilter.updateMany({
+        where: { userId, isDefault: true },
+        data: { isDefault: false },
+      });
+    }
+
+    return tx.savedFilter.create({
+      data: createData,
+      include: {
+        category: {
+          select: { id: true, name: true, slug: true },
+        },
       },
-    },
+    });
   });
 
   return savedFilter;
@@ -382,13 +409,6 @@ export async function updateSavedFilter(
     });
   }
 
-  if (data.isDefault === true) {
-    await db.savedFilter.updateMany({
-      where: { userId, isDefault: true, NOT: { id: filterId } },
-      data: { isDefault: false },
-    });
-  }
-
   const updateData: any = { ...data };
   if (trimmedName !== undefined) {
     if (data.name !== undefined) updateData.name = trimmedName;
@@ -398,12 +418,21 @@ export async function updateSavedFilter(
     updateData.dietaryIds = data.dietaryRegimeIds;
   }
 
-  return db.savedFilter.update({
-    where: { id: filterId },
-    data: updateData,
-    include: {
-      category: { select: { id: true, name: true, slug: true } },
-    },
+  return runWithUserFilterLock(db, userId, async (tx) => {
+    if (data.isDefault === true) {
+      await tx.savedFilter.updateMany({
+        where: { userId, isDefault: true, NOT: { id: filterId } },
+        data: { isDefault: false },
+      });
+    }
+
+    return tx.savedFilter.update({
+      where: { id: filterId },
+      data: updateData,
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    });
   });
 }
 
@@ -425,17 +454,19 @@ export async function setDefaultSavedFilter(
     throw new NotFoundError('Bộ lọc không tồn tại.', ErrorCodes.SAVED_FILTER_NOT_FOUND);
   }
 
-  await db.savedFilter.updateMany({
-    where: { userId, isDefault: true },
-    data: { isDefault: false },
-  });
+  return runWithUserFilterLock(db, userId, async (tx) => {
+    await tx.savedFilter.updateMany({
+      where: { userId, isDefault: true },
+      data: { isDefault: false },
+    });
 
-  return db.savedFilter.update({
-    where: { id: filterId },
-    data: { isDefault: true },
-    include: {
-      category: { select: { id: true, name: true, slug: true } },
-    },
+    return tx.savedFilter.update({
+      where: { id: filterId },
+      data: { isDefault: true },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    });
   });
 }
 
