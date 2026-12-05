@@ -1,0 +1,4 @@
+-r requirements-api.txt
+google-auth[requests]>=2.38,<3
+cryptography>=44
+CacheControl>=0.14,<1

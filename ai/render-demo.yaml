@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cookmate-ai-demo
+    runtime: python
+    rootDir: ai
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    buildCommand: python -m pip install -r requirements-demo.txt && python -m app.artifacts fetch
+    startCommand: python -m uvicorn app.demo:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1 --no-access-log
+    envVars:
+      - key: COOKMATE_PRODUCTION
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: COOKMATE_FIREBASE_PROJECT
+        value: food-social-app-e4c50
+      - key: COOKMATE_ARTIFACT_URL
+        sync: false
+      - key: COOKMATE_ARTIFACT_SHA256
+        sync: false
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"

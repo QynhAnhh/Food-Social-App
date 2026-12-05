@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/login_pot"
+    android:insetLeft="27%"
+    android:insetRight="27%"
+    android:insetTop="30%"
+    android:insetBottom="30%" />

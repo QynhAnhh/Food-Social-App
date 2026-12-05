@@ -1,0 +1,8 @@
+# CookMate · Quy tắc UI
+
+- **Material 3.** Dùng `MaterialTheme.colorScheme`, typography và shape tập trung trong `ui/theme/`. Palette cố định: primary `#146C43`, onPrimary `#FFFFFF`, primaryContainer `#D1F2E1`, onPrimaryContainer `#0A3822`, surface `#FFFFFF`, onSurface `#1F2937`, onSurfaceVariant `#4B5563`. Đặt màu ngữ nghĩa trong theme; tránh màu hex trực tiếp trong Composable.
+- **Bố cục.** Card/dialog/ảnh thường 16 dp, input/nút thường 12 dp, avatar tròn. Spacing 4/8/12/16/24/32 dp. Ưu tiên component dùng chung, vùng chạm ít nhất 48 dp, icon Rounded/AutoMirrored 24 dp, mô tả tiếng Việt cho icon tương tác. Tránh các nhóm icon Default, Filled, Outlined và Sharp. Kiểm tra cuộn, bàn phím, insets và chữ lớn.
+- **Bottom Navigation.** Giữ 5 mục theo thứ tự: Trang chủ, Tủ lạnh, Tạo món, Đi chợ, Hồ sơ. Đi chợ giữ route `utilities` và icon giỏ hàng bo tròn. CTA giữa tròn 48 dp, dấu cộng 24 dp màu onPrimary. Mục chọn dùng pill primaryContainer, icon/chữ primary; mục thường dùng onSurfaceVariant. Giữ nhãn một dòng thích ứng và back stack hiện có.
+- **Ngoại lệ nhận diện.** Splash, Onboarding và Login dùng kem `#F9EFE6`, wordmark đỏ `#781E26`; nút Google ở Login giữ pill xanh `#356245`, chữ trắng và logo Google. Dùng ảnh nồi gốc `login_pot.png` qua `CookMateLogo` cho nhận diện, launcher/adaptive icon dùng cùng ảnh với lề an toàn. Giữ ảnh món, nguyên liệu, avatar và minh họa theo vai trò hiện có. Splash trong app giữ 900 ms.
+
+Tham chiếu [Design System](DESIGN_SYSTEM.md), [kiểm kê UI](UI_DESIGN_AUDIT.md), [ảnh nghiệm thu giai đoạn 2](PHASE_2_REPORT.md#ảnh-nghiệm-thu) và `design-reference/` nếu có trong worktree.

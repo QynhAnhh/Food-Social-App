@@ -1,0 +1,39 @@
+# 04 · Frontend thiếu hỗ trợ Backend
+
+Đây là bảng ưu tiên nghiệm thu. Bằng chứng phủ định được giới hạn ở `origin/develop@c00c1c5`: đã kiểm tra mount tại `backend/src/app.ts:43–55`, toàn bộ route đăng ký trong 01, các handler tương ứng và `backend/prisma/schema.prisma`. Tệp Android tính từ `android/app/src/main/java/com/foodsocial/app/`.
+
+## C · Năm chức năng chưa có hợp đồng Backend
+
+| STT | Màn hình | Chức năng Frontend | File và dòng code | Trạng thái Backend | Bằng chứng | Đề xuất xử lý |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 · F35 | Chi tiết công thức | Chọn lý do, ghi thêm và gửi báo cáo công thức | `features/recipe_detail/RecipeFeedback.kt:37,97,107`, `RecipeInteractions.kt:46` cùng thư mục | Chưa có route nhận báo cáo, taxonomy lý do hay lưu report | `social.routes.ts:66–108` chỉ reviews/Cooksnaps cho món; `recipes.routes.ts:20–82` là đọc/ghi món, feed và favorite; Prisma không có Report. Android lưu vào danh sách bộ nhớ, thông báo ghi nhận phiên mẫu | **Tạm ẩn** khi dùng dữ liệu thật. Khi nối dữ liệu thật, nút gửi có thể khiến người dùng kỳ vọng báo cáo đã tới nơi kiểm duyệt dù app chỉ lưu trong phiên. Chốt chủ thể, lý do, quyền, trạng thái phản hồi trước khi bật. |
+| 2 · F36 | Menu nhận xét | Báo cáo nhận xét của người khác | `features/recipe_detail/RecipeFeedback.kt:84–103`, `RecipeInteractions.kt:37–50` cùng thư mục | Chưa có route report review/comment hoặc model comment độc lập | `social.routes.ts:66–84` chỉ GET/POST/PUT/DELETE review. `social.controller.ts:16–22,461–497` yêu cầu sao và kiểm tra đã review. `schema.prisma:200–213` chỉ có Review với comment tùy chọn, một bản ghi user/món. Android nhận diện commentId tự sinh | **Tạm ẩn** khi tích hợp. Không gửi commentId mẫu qua reviewId. Xác nhận sản phẩm cần report review hay thiết kế comment riêng. |
+| 3 · F68 | Thông báo | Xóa tất cả đã đọc | `features/notification/NotificationScreen.kt:43–52,98–109`, `navigation/AppNavHost.kt:595–600` | Không có xóa/ẩn inbox phía server | `notifications.routes.ts:18–41` chỉ DELETE device-token, GET inbox và PATCH trạng thái đọc. Handler 113–157 cập nhật đã đọc. Android thêm ID vào danh sách ẩn trong phiên | **Loại bỏ hành vi xóa khỏi luồng đồng bộ** nếu không được duyệt. Nếu cần giữ thao tác dọn màn cục bộ, đổi thành “Ẩn trên thiết bị” và thống nhất phạm vi, thời gian giữ. Không ánh xạ xóa sang hủy token. |
+| 4 · F26 | Chi tiết công thức | Kcal từng nguyên liệu và tổng kcal | `features/recipe_detail/RecipeDetailScreen.kt:87–95,109–120`, `domain/model/Recipe.kt:27–33,68–69` | Thiếu nguồn dữ liệu dinh dưỡng đại diện | `schema.prisma:79–94,164–176` lưu tên/đơn vị chuẩn/quantity/note. `recipes.controller.ts:334–370`, `master-data.controller.ts:141–153` không xuất kcal. Tổng Android cộng các giá trị fixture khi đủ | **Giữ cục bộ** cho dữ liệu mẫu có số liệu, ẩn trên dữ liệu thật thiếu nguồn. Không thay số thiếu bằng 0 hoặc ước tính từ định lượng tùy ý. |
+| 5 · F27 | Tạo món, thẻ/chi tiết món và Home | Nhập/hiện độ khó và nhóm Món dễ nấu | `domain/model/Recipe.kt:22–26,54–58`, `features/recipe_creation/RecipeCreationScreen.kt:56–58`, `features/feed/HomeRecipeSection.kt:18`, `features/recipe_detail/RecipeDetailScreen.kt:79` | Không có trường difficulty để lưu, đọc, lọc bền vững | `schema.prisma:121–148`, DTO `recipe.transaction.ts:25–50` và `recipes.controller.ts:196–234,334–373` không có difficulty. Phân đoạn Easy dựa trên enum Android | **Cần xác nhận với nhóm trưởng.** Có thể giữ fixture demo và tạm ẩn với dữ liệu thật. Nếu độ khó chỉ để phân loại local, cần quy tắc được duyệt và nhãn rõ. |
+
+## B và E · Các biến thể dễ bị nhầm với “Backend không có”
+
+Các dòng dưới đây có nghiệp vụ gần tương ứng nên không cộng vào năm C. Mỗi biến thể vẫn cần quyết định rõ trước khi nối API.
+
+| Android | Biến thể chưa có tương đương hoặc sai mặc định | Bằng chứng Backend | Đề xuất |
+| --- | --- | --- | --- |
+| F07 · Home theo dõi | Fixture khách và empty behavior khác | `social.controller.ts:84–128` yêu cầu user, fallback cộng đồng khi chưa theo dõi | **Điều chỉnh theo Backend**, phân biệt tab khách với feed theo quan hệ. |
+| F12 · Tìm và lọc | Mọi trường + toàn bộ lọc trong một kết quả | `search.controller.ts:7–60` tìm các trường, `recipes.controller.ts:83–134` lọc nhưng q chỉ title | **Điều chỉnh theo Backend** sau khi chốt một query thống nhất. Giao hai trang đã phân trang cho client lọc có thể bỏ sót món. |
+| F17 · Lọc dị ứng | Mặc định Android tự bật, server mặc định false | `recipes.controller.ts:71–75,116–129` | **Điều chỉnh theo Backend**, gửi boolean tường minh theo chính sách nhóm trưởng và ID chuẩn. |
+| F18 · Sắp xếp | Cũ nhất toàn bộ dữ liệu và lưu preset | `recipes.controller.ts:77–79,131–136`, `saved-filters.controller.ts:7–15` không nhận oldest. `recipe.filter.ts:85,181` là helper có chiều sắp xếp, chưa gắn browse | **Cần xác nhận với nhóm trưởng.** Giữ local trong demo. Tạm ẩn hoặc yêu cầu hợp đồng nếu cần thứ tự toàn bộ dataset. |
+| F21 · Preset | Mặc định Android bị applied cục bộ lấn trên lần mở tiếp | `recipes.controller.ts:29–60` lấy mặc định và hợp nhất query, `saved-filters.controller.ts:154–194` cập nhật mặc định | **Điều chỉnh theo Backend**, chốt ưu tiên lần mở app và lần duyệt mới. |
+| F34 · Nhận xét | Gửi không sao và gửi nhiều comment độc lập | `social.controller.ts:16–22,461–497,538–589` và `schema.prisma:200–213` | **Điều chỉnh theo Backend** thành review có comment tùy chọn hoặc **cần xác nhận** nhu cầu comment riêng. |
+| F37 · Thêm nguyên liệu từ món | UI thêm toàn bộ, API mặc định trừ tủ lạnh | `shopping-list.controller.ts:27–30,208–305` | **Điều chỉnh theo Backend**, truyền subtractFridge=false hoặc đổi mục đích nút sau khi duyệt. |
+| F38 · Tạo công thức | Có ảnh placeholder/resource, nguyên liệu tên tự do, định lượng văn bản | `recipe.transaction.ts:15–38,59–98` cần thumbnail/image URL, ID và lượng số | **Điều chỉnh theo Backend** và xác nhận đường cấp URL ảnh công thức. Upload avatar/Cooksnap có ngữ cảnh riêng. |
+| F41 · Công thức của tôi | Danh sách riêng đầy đủ và phân trang | `users.controller.ts:197–219,353–369` chỉ stats và tối đa 10 recentRecipes, browse không có authorId query | **Cần xác nhận với nhóm trưởng.** Dùng “Món gần đây” nếu đúng phạm vi, hoặc chốt contract danh sách sở hữu. |
+| F45–F46 · Tủ lạnh | Tự đặt tên, đổi nguyên liệu của mục đã lưu, định dạng ngày và đơn vị | `fridge.controller.ts:9–18,50–151` yêu cầu ID chuẩn, cập nhật lượng/hạn, unit lấy từ catalog | **Điều chỉnh theo Backend**, dùng datetime/đơn vị chuẩn và xác nhận nguyên liệu tự đặt là dữ liệu local hay sản phẩm. |
+| F49 · Gợi ý | Chỉ dùng mục đã chọn và trạng thái không rõ đơn vị | `fridge.controller.ts:190–202` gọi bằng userId, `fridge.matching.ts:54–143` dùng toàn bộ tủ lưu và standardUnit | **Giữ cục bộ** cho tính toán subset sau khi có dữ liệu chuẩn hoặc **điều chỉnh theo Backend** thành gợi ý toàn tủ. |
+| F53 · Đi chợ | Đổi tên mục đang sửa | `shopping-list.controller.ts:20–25,360–399` PATCH không nhận tên | **Điều chỉnh theo Backend**. Sửa lượng/đơn vị giữ nguyên. Nếu cần đổi tên, thống nhất tạo/xóa có giữ nguồn hay mở rộng hợp đồng. |
+
+## Phân giới giữ lại
+
+- **Giữ cục bộ** Splash, Onboarding, chế độ khách, shell, timer, nháp và xem trước, tìm trong danh sách đã tải, selection, hiển thị chữ lớn, mở Photo Picker và đọc file cá nhân. Đây là nhóm F, không phải nghiệp vụ Backend thiếu.
+- Favorite, tủ và đi chợ có thao tác cục bộ trong phiên khách. API ghi dữ liệu từ xa của ba nhóm yêu cầu auth. Giữ bản local hoặc yêu cầu đăng nhập là quyết định sản phẩm khi tích hợp. Tương tự, trạng thái nickname có sẵn trong demo không phải cam kết sở hữu nickname thực tế.
+- Nhật ký đã được xóa khỏi Android worktree. Không có nút, route, state hay mẫu thông báo Nhật ký đang chạy và không cộng vào nhóm C. Git HEAD cũ vẫn có các tệp đã bị xóa trong diff. Không phát hiện endpoint tại ref Backend thẩm định.
+
