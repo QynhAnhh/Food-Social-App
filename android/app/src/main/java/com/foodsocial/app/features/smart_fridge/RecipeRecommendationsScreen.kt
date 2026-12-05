@@ -37,7 +37,7 @@ internal fun RecipeRecommendationsScreen(
             RecipeHeader("Món ăn phù hợp", onBack)
             if (inventory.isNotEmpty()) {
                 Text(
-                    "Đối chiếu ${inventory.size} nguyên liệu trong tủ",
+                    "Đối chiếu ${inventory.size} nguyên liệu đã chọn",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -45,9 +45,9 @@ internal fun RecipeRecommendationsScreen(
         if (matches.isEmpty()) {
             item {
                 if (inventory.isEmpty()) {
-                    RecipeEmpty("Tủ lạnh đang trống", "Thêm nguyên liệu để nhận gợi ý.")
+                    RecipeEmpty("Chưa chọn nguyên liệu", "Hãy chọn ít nhất 1 nguyên liệu trong tủ lạnh để nhận gợi ý.")
                 } else {
-                    RecipeEmpty("Chưa có món phù hợp", "Thử thêm nguyên liệu vào tủ để xem gợi ý khác.")
+                    RecipeEmpty("Chưa có món phù hợp", "Thử chọn thêm nguyên liệu khác để xem gợi ý.")
                 }
             }
         }

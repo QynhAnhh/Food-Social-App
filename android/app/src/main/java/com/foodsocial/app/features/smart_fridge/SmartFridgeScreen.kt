@@ -119,7 +119,7 @@ internal fun SmartFridgeScreen(
                 Button(
                     shape = MaterialTheme.shapes.small,
                     onClick = onRecommend,
-                    enabled = inventory.ingredients.isNotEmpty(),
+                    enabled = inventory.selectedIds.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 ) { Text("Tìm món ăn phù hợp") }

@@ -1048,9 +1048,12 @@ private fun CookMateNavigation(
                 )
             }
             composable(AppDestination.Recommendations.route) {
+                val selectedFridge = remember(fridge.ingredients, fridge.selectedIds) {
+                    fridge.ingredients.filter { it.id in fridge.selectedIds }
+                }
                 RecipeRecommendationsScreen(
                     recipes = allRecipes,
-                    inventory = fridge.ingredients,
+                    inventory = selectedFridge,
                     excludedNames = allergyKeys,
                     excludedIds = allergyIds.toSet(),
                     favorites = favorites,
