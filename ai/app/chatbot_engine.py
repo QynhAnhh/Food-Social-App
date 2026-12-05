@@ -52,6 +52,7 @@ def project_document(doc, path, offset):
                          for item in meta['ingredients_normalized'] if item.get('name_vi')]
         base.update(dish_type=meta['original'].get('category'),
                     minutes=meta.get('recipe_minutes'), has_instructions=meta.get('has_instructions', False))
+        base['recipe_aliases'] = meta.get('recipe_title_aliases', [])
         base['terms'] = [name for _, name in base['items']] + [base['dish_type'] or '']
     elif doc['category'] == 'ingredient_alias':
         base['aliases'] = [item['text'] for item in meta['alias_candidates']]
@@ -83,6 +84,11 @@ def _load_resources():
     chat_thresholds = manifest["thresholds"]
     records, indices = {}, {}
     for category, (filename, expected_source) in SOURCE_FILES.items():
+        if category == "ingredient_alias" and manifest.get("profile") == "demo":
+            if category in manifest["sources"]:
+                raise ValueError("Demo manifest must omit the legacy ingredient index")
+            records[category], indices[category] = [], {}
+            continue
         entry = manifest["sources"][category]
         path = OUT / filename
         rows = []
@@ -134,6 +140,15 @@ def _load_resources():
     for row in records['dish_ingredients']:
         dish_titles[normalize_text(row['title'], True)].append(row['document_id'])
 
+    alias_ids = defaultdict(set)
+    for row in records['dish_ingredients']:
+        for alias in row['recipe_aliases']:
+            alias_ids[normalize_text(alias, True)].add(row['document_id'])
+    for alias, ids in alias_ids.items():
+        exact = dish_titles.get(alias, [])
+        if len(ids) == 1 and not any(record_by_id[key]['has_instructions'] for key in exact):
+            dish_titles[alias] = list(ids)
+
     max_dish_words = max((len(title.split()) for title in dish_titles), default=1)
 
     dish_types = {normalize_text(row['dish_type'], True) for row in records['dish_ingredients'] if row['dish_type']}
@@ -160,7 +175,9 @@ def normalize_text(text, unaccented=False):
     """Giữ dấu phân cách thông tin ở câu gốc; chuẩn hóa từ cho tìm kiếm."""
     return re.sub(r'[^\w]+', ' ', normalized(text, unaccented)).strip() if isinstance(text, str) else ''
 
+# Generic grocery terms are maintained in code, separate from dataset aliases.
 regional = [
+    ('thịt gà', 'gà'), ('tôm',), ('sả',), ('trứng',),
     ('thịt heo', 'thịt lợn', 'heo', 'lợn'), ('bắp', 'ngô'),
     ('dứa', 'trái thơm', 'thơm', 'khóm'), ('hành lá', 'hành hoa'),
     ('đậu hũ', 'đậu phụ', 'tàu hũ'), ('mì chính', 'bột ngọt'),
@@ -259,7 +276,11 @@ def extract_constraints(text):
         if re.search(r'\b(?:mon|loai mon|goi y|tim)\s+' + re.escape(label) + r'\b', folded):
             dish_type = type_labels[label]
             break
-    return {'max_minutes': minutes, 'dish_type': dish_type}
+    if dish_type is None:
+        dish_type = next((type_labels[label] for label in sorted(type_labels, key=lambda key: (-len(key), key))
+                          if re.match(re.escape(label) + r'\b', folded)), None)
+    strict = bool(duration and re.search(r'\b(?:duoi|it hon|less than)\s*$', raw_folded[:duration.start()]))
+    return {'max_minutes': minutes, 'dish_type': dish_type, 'strict_minutes': strict}
 
 INTENT_PATTERNS = {
     'food_storage': r'\b(bao quan|cat giu|trong tu lanh|de duoc bao lau|storage|store|shelf life|refrigerat\w*|freez\w*)\b',
@@ -339,7 +360,7 @@ def search_query(text, category):
 
 def rank_candidates(text, category, method, k, require_instructions=False):
     query = search_query(text, category)
-    if not query or k <= 0:
+    if not query or k <= 0 or not indices[category]:
         return []
     method_names = PARAMETERS.keys() if method == 'hybrid' else (method,)
     scores = {}
@@ -378,7 +399,7 @@ def identified_keys(value):
                 hits.extend(extract_ingredients(term))
     return hits
 
-def recommend_by_ingredients(available, exclude=None, max_minutes=None, dish_type=None, k=5):
+def recommend_by_ingredients(available, exclude=None, max_minutes=None, dish_type=None, k=5, strict_minutes=False):
     """Nhận câu hỏi hoặc danh sách tên; trả kết quả dựa trên sự hiện diện."""
     if k <= 0 or (max_minutes is not None and
                   (not isinstance(max_minutes, (float, int)) or not math.isfinite(max_minutes) or max_minutes < 0)):
@@ -417,7 +438,7 @@ def recommend_by_ingredients(available, exclude=None, max_minutes=None, dish_typ
         row = record_by_id[identifier]
         if group and normalize_text(row['dish_type'], True) != group:
             continue
-        if max_minutes is not None and (row['minutes'] is None or row['minutes'] > max_minutes):
+        if not matches_duration(row['minutes'], {'max_minutes': max_minutes, 'strict_minutes': strict_minutes}):
             continue
         items = dict(row['items'])
         if any(re.search(r'\b' + re.escape(alias) + r'\b', key)
@@ -574,7 +595,7 @@ def storage_lines(fields, question):
         if suffix.lower() in {'min', 'max', 'metric', 'tips'}:
             groups_by_condition[key][suffix.lower()] = value
     query = normalize_text(question, True)
-    requested = ('Freeze' if re.search(r'\b(dong lanh|tru dong|freez\w*)\b', query)
+    requested = ('Freeze' if re.search(r'\b(dong lanh|tru dong|ngan dong|tu dong|freez\w*)\b', query)
                  else 'Refrigerate' if re.search(r'\b(tu lanh|ngan mat|refrigerat\w*)\b', query) else None)
     opened = bool(re.search(r'\b(da mo|sau khi mo|after opening|opened)\b', query))
     thawed = bool(re.search(r'\b(ra dong|thaw\w*)\b', query))
@@ -1010,33 +1031,40 @@ def ingredient_matches(target, actual):
         return actual.startswith(('cá ', 'phi lê cá ', 'thịt cá '))
     if target == 'trứng':
         return actual in {'trứng gà', 'trứng vịt', 'trứng cút'}
-    if target in {'thịt bò', 'thịt gà', 'thịt heo'}:
+    if target in {'thịt gà', 'gà'}:
+        return actual.startswith(('thịt gà ', 'ức gà', 'đùi gà', 'cánh gà'))
+    if target == 'tôm':
+        return actual in {'tôm sú', 'tôm thẻ', 'tôm tươi'}
+    if target == 'sả':
+        return actual == 'sả tươi'
+    if target in {'thịt bò', 'thịt heo'}:
         return actual.startswith(target + ' ')
     return actual.startswith('phi lê ' + target) or actual in {'đầu ' + target, target + ' băm'}
 
 def recommend_natural(hits, blocked, constraints, k=3):
     wanted = {item['ingredient'] for item in hits} - blocked
-    if not wanted:
-        return []
-    candidates = set().union(*(postings for key, postings in ingredient_postings.items()
-                               if any(ingredient_matches(target, key) for target in wanted)))
+    if wanted:
+        candidates = set().union(*(postings for key, postings in ingredient_postings.items()
+                                   if any(ingredient_matches(target, key) for target in wanted)))
+    else:
+        candidates = (row['document_id'] for row in records['dish_ingredients'] if row['items'])
     ranked = []
     for identifier in candidates:
         row = record_by_id[identifier]
         if constraints['dish_type'] and normalize_text(row['dish_type'], True) != constraints['dish_type']:
             continue
-        if constraints['max_minutes'] is not None and (
-                row['minutes'] is None or row['minutes'] > constraints['max_minutes']):
+        if not matches_duration(row['minutes'], constraints):
             continue
         items = dict(row['items'])
-        if any(ingredient_matches(key, item) for key in blocked for item in items):
+        if any(excludes_ingredient(key, item) for key in blocked for item in items):
             continue
         covered = {target for target in wanted if any(ingredient_matches(target, item) for item in items)}
         present = [items[key] for key in items if any(ingredient_matches(target, key) for target in wanted)]
         missing = [items[key] for key in items if items[key] not in present]
-        ranked.append((-len(covered), len(missing), -len(present) / len(items), identifier, present, missing))
+        ranked.append((-len(covered), not row['has_instructions'], len(missing),
+                       -len(present) / len(items), identifier, present, missing))
     result = []
-    for _, _, coverage, identifier, present, missing in sorted(ranked)[:k]:
+    for _, _, _, coverage, identifier, present, missing in sorted(ranked)[:k]:
         doc = load_record(identifier)
         items = dict(record_by_id[identifier]['items'])
         exact = [name for key, name in items.items() if key in wanted]
@@ -1046,16 +1074,60 @@ def recommend_natural(hits, blocked, constraints, k=3):
         result.append(doc)
     return result
 
+FLAVOR = re.compile(r"\b(?:it ngot|bot ngot hon|khong (?:qua )?ngot|vi nhe|thanh dam|thanh nhe|"
+                    r"khong cay|it cay|bot cay|vi nhat|it man)\b")
+RECIPE_PREFIX = re.compile(
+    r"^(?:(?:cho (?:toi|minh)|chi (?:toi|minh)|toi muon|minh muon)\s+)?"
+    r"(?:cach (?:lam|nau|che bien)|huong dan (?:toi |minh )?(?:cach )?(?:nau|lam|che bien)|"
+    r"chi cach (?:lam|nau|che bien)|how to (?:cook|make)|(?:tim )?cong thuc|tim (?:giup )?mon|recipe for|"
+    r"danh sach nguyen lieu|nguyen lieu(?: cua| cho| lam)?|can gi de (?:nau|lam))\s+"
+)
+STORAGE_REQUEST = re.compile(r"\b(?:bao quan|cat giu|giu duoc bao lau|de duoc bao lau|"
+                             r"(?:de|cat|giu) (?:trong )?(?:tu lanh|ngan mat|ngan dong|tu dong)|"
+                             r"dong lanh|tru dong|store|storage|refrigerat\w*|freez\w*)\b")
+
+
+def matches_duration(minutes, constraints):
+    maximum = constraints["max_minutes"]
+    if maximum is None:
+        return True
+    if type(minutes) not in (int, float) or not math.isfinite(minutes) or minutes <= 0:
+        return False
+    return minutes < maximum if constraints.get("strict_minutes") else minutes <= maximum
+
+
+def excludes_ingredient(target, item):
+    return ingredient_matches(target, item) or bool(
+        re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", item))
+
+
+def recipe_name_query(text):
+    folded = normalize_text(text, True)
+    name = RECIPE_PREFIX.sub("", folded)
+    return re.sub(r"\s+(?:nhu the nao|the nao|voi|nhe|duoc khong)$", "", name)
+
+
 def natural_intents(text):
     folded = normalize_text(text, True)
     base = original_chatbot_intents(text)
     # Giữ các tuyến có ý định rõ, nhất là dinh dưỡng, bảo quản và thay thế.
     protected = {'nutrition_information', 'food_storage', 'ingredient_substitution',
                  'cooking_technique', 'cooking_instruction'}
+    if STORAGE_REQUEST.search(folded):
+        return ['food_storage']
+    if re.match(r"^(?:danh sach )?nguyen lieu(?: cua| cho| lam)? |^can gi de ", folded):
+        return ['recipe_ingredients']
     if re.search(r'\b(?:huong dan (?:toi |minh )?(?:lam|nau)|chi cach lam)\b', folded) and 'cooking_instruction' not in base:
         return ['cooking_instruction', *([key for key in base if key == 'recipe_search'])]
     if protected.intersection(base):
         return base
+    if FLAVOR.search(folded):
+        return ['flavor_suggestion']
+    if extract_constraints(text)['max_minutes'] is not None and (
+            culinary_anchor.search(folded) or 'ingredient_recommendation' in base):
+        return ['menu_suggestion']
+    if culinary_anchor.search(folded) and NEGATION.search(folded):
+        return ['ingredient_recommendation']
     if natural_similar.search(folded):
         return ['similar_dish']
     if MENU_WITHOUT_PANTRY.search(folded) or natural_menu.search(folded):
@@ -1091,33 +1163,145 @@ def similar_dishes(identifier, k=3):
             ranked.append((-score, candidate))
     return [load_record(candidate) for _, candidate in sorted(ranked)[:k]]
 
+def recipe_answer(doc, *, ingredients_only=False):
+    meta = doc["metadata"]
+    lines = ingredient_lines(doc)
+    steps = meta.get("instructions")
+    verified_steps = (meta.get("has_instructions") and isinstance(steps, list) and steps
+                      and all(isinstance(step, str) and step.strip() for step in steps))
+    answer = [f'**{doc["title"]}**', 'Nguyên liệu: ' + (', '.join(lines) if lines else 'chưa có dữ liệu.')]
+    if not ingredients_only:
+        if verified_steps:
+            answer.extend(f'{i}. {step}' for i, step in enumerate(steps, 1))
+        else:
+            answer.append('Nguồn hiện thiếu các bước chế biến.')
+    minutes = meta.get("recipe_minutes")
+    if matches_duration(minutes, {"max_minutes": math.inf}):
+        timing = meta.get('seed_timing')
+        if timing and timing['reported_minutes'] != minutes:
+            answer.append(f'Mốc lọc theo các bước có thời gian: {minutes:g} phút.')
+        else:
+            answer.append(f'Thời gian ghi trong nguồn: {minutes:g} phút.')
+    return '\n'.join(answer), bool(verified_steps)
+
+
+def local_cards(intent, docs, render):
+    return [{'id': f'S{i}', 'intent': intent, 'excerpt': render(doc), 'doc': doc}
+            for i, doc in enumerate(docs, 1)]
+
+
+def recipe_turn(bot, text, intent, reference, session):
+    name = recipe_name_query(text)
+    ids = [reference] if reference else dish_titles.get(name, [])
+    if len(ids) == 1:
+        doc = load_record(ids[0])
+        if not doc:
+            return 'insufficient_data', 'Bản ghi món không còn trong kho.', {}, [], 'extractive', None
+        session.choices, session.dish = ids, ids[0]
+        excerpt, steps = recipe_answer(doc, ingredients_only=intent == 'recipe_ingredients')
+        cards = local_cards(intent, [doc], lambda _: excerpt)
+        note = ''
+        if intent == 'cooking_instruction' and not steps:
+            similar = [row for row in similar_dishes(ids[0], 8)
+                       if recipe_answer(row)[1]][:2]
+            if similar:
+                cards.extend({'id': f'S{i}', 'intent': intent, 'doc': row,
+                              'excerpt': 'Món tương tự có hướng dẫn: ' + recipe_answer(row)[0]}
+                             for i, row in enumerate(similar, 2))
+                session.choices.extend(row['document_id'] for row in similar)
+            else:
+                note = 'Chưa tìm được món tương tự có hướng dẫn đầy đủ trong kho.'
+        return ('partial' if intent == 'cooking_instruction' and not steps else 'ok',
+                note, {intent: [card['doc'] for card in cards]}, cards, 'extractive', None)
+
+    if len(ids) > 1:
+        variants = [record_by_id[key] for key in ids[:3]]
+    else:
+        variants = [row for row in records["dish_ingredients"]
+                    if len(name.split()) >= 2 and normalize_text(row['title'], True).startswith(name + ' ')][:3]
+    if not variants and intent == 'recipe_search':
+        return CookMateChatbot.answer_turn(bot, text, normalize_text(text, True), [intent], reference, session)
+    if variants:
+        docs = [load_record(row['document_id']) for row in variants]
+        session.choices = [doc['document_id'] for doc in docs]
+        session.dish = None
+        cards = local_cards(intent, docs, lambda doc: f'- **{doc["title"]}**')
+        return ('clarify', 'Có một số biến thể trong danh mục. Bạn muốn xem món nào?',
+                {intent: docs}, cards, 'extractive', None)
+    session.choices, session.dish = [], None
+    return ('insufficient_data', 'Mình chưa tìm thấy đúng món trong danh mục. Bạn có thể cho tên món cụ thể hơn.',
+            {}, [], 'extractive', None)
+
+
+FSIS_LEFTOVERS = 'https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely'
+
+
+def storage_turn(text, folded, session):
+    session.dish, session.choices = None, []
+    if re.search(r'\b(?:de ngoai|qua dem|mui la|moc|thiu|con an duoc|an co sao)\b', folded):
+        return ('clarify', 'Mốc trong kho chỉ áp dụng khi thực phẩm được bảo quản đúng điều kiện. '
+                'Bạn cho biết thời gian và điều kiện bảo quản thực tế nhé.', {}, [], 'extractive', None)
+    cooked = bool(re.search(r'\b(?:da (?:nau|che bien)|nau chin|sau khi (?:nau|che bien)|chin|cooked)\b', folded))
+    fish = bool(re.search(r'\bca\b', folded)) and not re.search(r'\bca (?:chua|rot|tim|phe)\b', folded)
+    rice = bool(re.search(r'\bcom\b', folded))
+    chicken = bool(re.search(r'\b(?:ga|chicken)\b', folded))
+    fridge = re.search(r'\b(?:tu lanh|ngan mat|refrigerat\w*)\b', folded)
+    freezer = re.search(r'\b(?:ngan dong|tu dong|dong lanh|tru dong|freez\w*)\b', folded)
+    special_state = re.search(r'\b(?:da mo|sau khi mo|after opening|opened|ra dong|thaw\w*)\b', folded)
+    if fridge and freezer:
+        return 'clarify', 'Bạn muốn tra ngăn mát hay ngăn đông?', {}, [], 'extractive', None
+    if rice and not special_state and (cooked or fridge) and not freezer:
+        # The older local FoodKeeper rice row gives 4-6 days, versus the current
+        # FSIS refrigerator guidance for cooked leftovers. Keep provenance separate.
+        doc = {'document_id': 'usda_fsis:guidance:refrigerated_leftovers',
+               'source': 'usda_fsis', 'source_record_id': 'How-do-I-handle-leftovers-safely',
+               'title': 'USDA FSIS - How do I handle leftovers safely?',
+               'source_url': FSIS_LEFTOVERS}
+        cards = local_cards('food_storage', [doc], lambda _: (
+            'Theo USDA FSIS, dùng thức ăn đã nấu còn dư trong **3–4 ngày** nếu đã '
+            'được làm lạnh kịp thời và giữ ở **4°C (40°F) trở xuống**.'))
+        return 'ok', '', {'food_storage': [doc]}, cards, 'extractive', None
+    source_id = None
+    if fish and cooked and not special_state:
+        source_id = '148'
+    elif rice and cooked and freezer and not special_state:
+        source_id = '178'
+    elif chicken and 'nguyen con' in folded and not cooked and not special_state:
+        source_id = '113'
+    if source_id:
+        doc = load_record(f'foodkeeper:food_storage:{source_id}')
+        if doc:
+            storage_text = text
+            if freezer:
+                storage_text = 'ngan dong'
+            elif fridge:
+                storage_text = 'ngan mat'
+            cards, conflict = build_context({'food_storage': [doc]}, storage_text)
+            if cards and not conflict:
+                note = 'Các mốc trên áp dụng khi đã làm lạnh kịp thời và bảo quản đúng điều kiện.'
+                return 'ok', note, {'food_storage': [doc]}, cards, 'extractive', None
+    if re.search(r'\b(?:thuc an con du|do an (?:con du|thua)|leftovers)\b', folded):
+        return 'clarify', 'Món còn dư gồm những nguyên liệu chính nào? Bạn muốn tra ngăn mát hay ngăn đông?', {}, [], 'extractive', None
+    if chicken and not source_id:
+        return 'clarify', 'Đó là gà sống nguyên con, phần thịt gà hay gà đã nấu? FoodKeeper phân loại theo từng dạng.', {}, [], 'extractive', None
+    if fish and not source_id:
+        return 'clarify', 'Cá đã nấu chín hay còn sống? Bạn định để ngăn mát hay ngăn đông?', {}, [], 'extractive', None
+    return None
+
+
 class NaturalCookMate(OriginalCookMate):
     def answer_turn(self, text, folded, intents, reference, session):
-        intent = intents[0] if len(intents) == 1 else None
-        if intent == 'food_storage' and re.fullmatch(
-                r'(?:bao quan|cat giu) (?:thit ga|ga)(?: nhu the nao| the nao| bao lau)?', folded):
-            options = [row for row in records['food_storage']
-                       if normalize_text(row['title'], True).startswith(('chicken whole', 'chicken parts'))]
-            session.dish, session.choices = None, []
-            if options:
-                examples = ', '.join(row['title'] for row in options[:3])
-                return ('clarify', 'Bạn muốn tra gà nguyên con, phần thịt gà hay gà đã nấu? '
-                        + 'Danh mục FoodKeeper có các mục như ' + examples + '.',
-                        {'food_storage': [load_record(row['document_id']) for row in options[:3]]},
-                        [], 'extractive', None)
-        if intent == 'cooking_instruction' and not reference:
-            name = search_query(text, 'dish_ingredients')
-            if name and len(name.split()) >= 2:
-                variants = [row for row in records['dish_ingredients']
-                            if normalize_text(row['title'], True).startswith(name + ' ')]
-                if variants:
-                    docs = [load_record(row['document_id']) for row in variants[:3]]
-                    cards, _ = build_context({'recipe_search': docs}, text)
-                    if cards:
-                        session.choices = [card['doc']['document_id'] for card in cards]
-                        session.dish = session.choices[0] if len(session.choices) == 1 else None
-                        return ('partial', 'Danh mục có các biến thể này. Nguồn chưa có các bước nấu.',
-                                {'recipe_search': docs}, cards, 'extractive', None)
+        intent = intents[0] if intents else None
+        if intent == 'food_storage':
+            outcome = storage_turn(text, folded, session)
+            if outcome:
+                return outcome
+        if intent in {'recipe_ingredients', 'cooking_instruction', 'recipe_search'}:
+            return recipe_turn(self, text, intent, reference, session)
+        if intent == 'flavor_suggestion':
+            return ('insufficient_data', 'Kho hiện chưa có nhãn hương vị đã xác minh để lọc yêu cầu này. '
+                    'Bạn có thể nêu nguyên liệu muốn loại trừ hoặc tên món cần kiểm tra.',
+                    {}, [], 'extractive', None)
         if intent not in {'menu_suggestion', 'ingredient_recommendation', 'similar_dish', 'general_food_question'}:
             return super().answer_turn(text, folded, intents, reference, session)
         constraints = extract_constraints(text)
@@ -1133,7 +1317,10 @@ class NaturalCookMate(OriginalCookMate):
             # Phân tích phần loại trừ bằng câu gốc để giữ dấu.
             segments = re.split(r'\b(?:không|khong)\s+(?:dùng|dung|cho|ăn|an|có|co)|'
                                 r'\b(?:loại trừ|loai tru|without|exclude)\b', text, maxsplit=1, flags=re.I)
-            positive = segments[0]
+            positive = re.sub(r'(?i)\d+(?:[.,]\d+)?\s*(?:phút|phut|giờ|gio|minutes?|hours?)\b',
+                              ' ', segments[0])
+            positive = re.sub(r'(?i)\b(?:nào|nao|trong|dưới|duoi|ít hơn|it hon|tối đa|toi da)\b',
+                              ' ', positive)
             hits = natural_ingredients(positive, fuzzy=True)
             blocked_hits = natural_ingredients(segments[1], fuzzy=False) if len(segments) == 2 else []
             if neg and (len(segments) == 1 or not blocked_hits):
@@ -1142,6 +1329,19 @@ class NaturalCookMate(OriginalCookMate):
             if not hits and session.pantry and intent in {'menu_suggestion', 'ingredient_recommendation'}:
                 if re.search(r'\b(them|tiep|nua|mon khac|tu do|voi nhung nguyen lieu do)\b', folded):
                     hits = [{'ingredient': key} for key in session.pantry]
+            if constraints['max_minutes'] is not None or (blocked and not hits):
+                docs = recommend_natural(hits, blocked, constraints)
+                session.choices = [doc['document_id'] for doc in docs]
+                session.dish = session.choices[0] if len(docs) == 1 else None
+                if not docs:
+                    reason = ('Kho chưa có món phù hợp với giới hạn thời gian đã xác minh.'
+                              if constraints['max_minutes'] is not None else
+                              'Chưa tìm được món đáp ứng điều kiện loại nguyên liệu.')
+                    return 'insufficient_data', reason, {}, [], 'extractive', None
+                cards = local_cards(intent, docs, lambda doc: recipe_answer(doc, ingredients_only=True)[0])
+                note = ('Điều kiện loại trừ chỉ được đối chiếu trên tên nguyên liệu đã ghi.'
+                        if blocked else '')
+                return 'ok', note, {intent: docs}, cards, 'extractive', None
             if hits:
                 session.pantry = [item['ingredient'] for item in hits][:20]
                 docs = recommend_natural(hits, blocked, constraints)

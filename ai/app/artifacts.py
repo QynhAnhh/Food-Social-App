@@ -24,6 +24,9 @@ FILES = (
     *(f"{INDEX}/{category}.{method}.{ext}"
       for category in CATEGORIES for method in ("word", "character") for ext in ("joblib", "npz")),
 )
+DEMO_FILES = tuple(name for name in FILES
+                   if not name.endswith("/vietnamese_ingredients.jsonl")
+                   and not name.startswith(f"{INDEX}/ingredient_alias."))
 LIMIT = 512 * 1024**2
 
 
@@ -32,9 +35,10 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def pack(root, archive):
+def pack(root, archive, *, demo=False):
+    files = DEMO_FILES if demo else FILES
     with ZipFile(archive, "x", ZIP_DEFLATED, compresslevel=4) as bundle:
-        for name in FILES:
+        for name in files:
             bundle.write(root / name, name)
 
 
@@ -43,13 +47,14 @@ def unpack(archive, root, expected):
         raise ValueError("Artifact digest mismatch")
     with ZipFile(archive) as bundle:
         entries = bundle.infolist()
-        if sorted(e.filename for e in entries) != sorted(FILES):
+        names = sorted(e.filename for e in entries)
+        if names not in (sorted(FILES), sorted(DEMO_FILES)):
             raise ValueError("Unexpected artifact layout")
         if sum(e.file_size for e in entries) > LIMIT:
             raise ValueError("Artifact exceeds extraction limit")
         if any((root / name).exists() for name in FILES):
             raise FileExistsError("Destination already contains runtime artifacts")
-        for name in FILES:
+        for name in names:
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(name) as source, target.open("xb") as dest:
