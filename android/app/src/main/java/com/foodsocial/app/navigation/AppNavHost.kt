@@ -26,11 +26,13 @@ import androidx.navigation.compose.rememberNavController
 import com.foodsocial.app.core.designsystem.CookMateBottomBar
 import com.foodsocial.app.core.designsystem.RecipeEmpty
 import com.foodsocial.app.core.designsystem.RecipeHeader
+import com.foodsocial.app.core.firebase.AuthSessionStore
 import com.foodsocial.app.core.firebase.FcmNotificationHelper
 import com.foodsocial.app.core.firebase.FirebaseAuthManager
 import com.foodsocial.app.core.firebase.FirebaseTelemetry
 import com.foodsocial.app.core.firebase.RealtimeFavoritesManager
 import com.foodsocial.app.core.firebase.RemoteConfigManager
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.foodsocial.app.core.network.CookMateBackendClient
 import com.foodsocial.app.domain.model.Ingredient
 import com.foodsocial.app.domain.model.Recipe
@@ -429,33 +431,56 @@ private fun CookMateNavigation(
     }
 
     fun enterHome(name: String?) {
-        accountKey = if (name == null) GuestAccount else nickname.orEmpty().lowercase(java.util.Locale.ROOT)
+        accountKey = if (name == null) {
+            GuestAccount
+        } else {
+            nickname.orEmpty()
+                .ifBlank { currentBackendUserId.orEmpty() }
+                .ifBlank { name }
+                .lowercase(java.util.Locale.ROOT)
+        }
         val prefs = context.getSharedPreferences("cookmate-profile-$accountKey", Context.MODE_PRIVATE)
-        displayName = if (name == null) null else prefs.getString("name", name)
+        displayName = if (name == null) null else (prefs.getString("name", name)?.takeIf { it.isNotBlank() } ?: name)
         guestDisplayName = if (name == null) prefs.getString("name", null) else null
-        nickname = if (name == null) null else prefs.getString("nickname", nickname)
-        bio = prefs.getString("bio", bio)
+        nickname = if (name == null) null else (prefs.getString("nickname", nickname)?.takeIf { it.isNotBlank() } ?: nickname)
+        bio = prefs.getString("bio", bio) ?: bio
         avatar = SampleAvatar.entries.firstOrNull { it.name == prefs.getString("avatar", null) } ?: SampleAvatar.Chef
-        avatarUri = prefs.getString("avatarUri", null)
+        avatarUri = avatarUri?.takeIf { it.isNotBlank() } ?: prefs.getString("avatarUri", null)
         allergyIds = ArrayList(prefs.getStringSet("allergies", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() })
+        if (name != null) {
+            prefs.edit()
+                .putString("name", displayName)
+                .putString("nickname", nickname)
+                .putString("bio", bio)
+                .putString("avatarUri", avatarUri)
+                .apply()
+        }
         FirebaseTelemetry.setUserProfile(
-            userId = if (name == null) null else accountKey,
+            userId = if (name == null) null else (currentBackendUserId ?: accountKey),
             accountType = if (name == null) "guest" else "authenticated",
         )
         if (name != null) {
             scope.launch { FcmNotificationHelper.syncCurrentFcmToken() }
         }
-        navController.replaceFrom(AppDestination.Login, AppDestination.Home)
+        navController.navigate(AppDestination.Home.route) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 
     fun returnToLogin() {
         AppDestination.bottomBarItems.forEach { navController.clearBackStack(it.route) }
-        navController.replaceFrom(AppDestination.Home, AppDestination.Login)
+        navController.navigate(AppDestination.Login.route) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 
     fun signOut() {
-        scope.launch { FirebaseAuthManager.signOut() }
+        AuthSessionStore.clearSession(context)
+        scope.launch { FirebaseAuthManager.signOut(context) }
         accountKey = GuestAccount
+        currentBackendUserId = null
         displayName = null
         nickname = null
         bio = null
@@ -546,10 +571,46 @@ private fun CookMateNavigation(
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
         ) {
             composable(AppDestination.Splash.route) {
-                SplashScreen { navController.replaceFrom(AppDestination.Splash, AppDestination.Onboarding) }
+                SplashScreen {
+                    val restored = FirebaseAuthManager.getPersistedSession(context)
+                    if (restored != null) {
+                        currentBackendUserId = restored.backendUserId ?: restored.uid
+                        displayName = restored.fullName
+                        nickname = restored.nickname
+                        avatarUri = restored.avatarUrl
+                        bio = AuthSessionStore.loadBio(context)
+                        if (restored.requireNicknameSetup || restored.nickname.isNullOrBlank()) {
+                            navController.replaceFrom(AppDestination.Splash, AppDestination.ProfileSetup)
+                        } else {
+                            enterHome(restored.fullName)
+                        }
+                        scope.launch {
+                            FirebaseAuthManager.refreshSessionInBackground(context)
+                                .onSuccess { synced ->
+                                    currentBackendUserId = synced.backendUserId ?: synced.uid
+                                    if (synced.fullName.isNotBlank()) displayName = synced.fullName
+                                    if (!synced.nickname.isNullOrBlank()) nickname = synced.nickname
+                                    if (!synced.avatarUrl.isNullOrBlank()) avatarUri = synced.avatarUrl
+                                }
+                                .onFailure { err ->
+                                    if (err is FirebaseAuthInvalidUserException) {
+                                        signOut()
+                                        notify("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+                                    }
+                                }
+                        }
+                    } else if (AuthSessionStore.isOnboardingCompleted(context)) {
+                        navController.replaceFrom(AppDestination.Splash, AppDestination.Login)
+                    } else {
+                        navController.replaceFrom(AppDestination.Splash, AppDestination.Onboarding)
+                    }
+                }
             }
             composable(AppDestination.Onboarding.route) {
-                OnboardingScreen { navController.replaceFrom(AppDestination.Onboarding, AppDestination.Login) }
+                OnboardingScreen {
+                    AuthSessionStore.markOnboardingCompleted(context)
+                    navController.replaceFrom(AppDestination.Onboarding, AppDestination.Login)
+                }
             }
             composable(AppDestination.Login.route) {
                 LoginScreen(
@@ -586,6 +647,11 @@ private fun CookMateNavigation(
                 ProfileSetupScreen(
                     onComplete = { fullName, newNickname ->
                         nickname = newNickname
+                        AuthSessionStore.updateProfile(
+                            context = context,
+                            fullName = fullName,
+                            nickname = newNickname,
+                        )
                         enterHome(fullName)
                         scope.launch {
                             val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
@@ -1199,6 +1265,13 @@ private fun CookMateNavigation(
                             .putString("bio", edits.bio).putString("avatar", edits.avatar.name)
                             .putString("avatarUri", edits.avatarUri).apply()
                         if (!guest) {
+                            AuthSessionStore.updateProfile(
+                                context = context,
+                                fullName = edits.fullName,
+                                nickname = edits.nickname,
+                                bio = edits.bio,
+                                avatarUrl = edits.avatarUri,
+                            )
                             scope.launch {
                                 val token = FirebaseAuthManager.getFreshIdToken() ?: return@launch
                                 val uploadedAvatar = edits.avatarUri?.takeIf { it.isNotBlank() }?.let { rawUri ->
@@ -1209,6 +1282,7 @@ private fun CookMateNavigation(
                                             .onSuccess { remoteUrl ->
                                                 avatarUri = remoteUrl
                                                 profilePrefs.edit().putString("avatarUri", remoteUrl).apply()
+                                                AuthSessionStore.updateProfile(context = context, avatarUrl = remoteUrl)
                                             }
                                             .getOrNull()
                                     }
