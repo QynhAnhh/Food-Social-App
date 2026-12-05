@@ -1,217 +1,219 @@
-#  Food Social App
+# 🍲 CookMate — Food Social App
 
-> **Mạng xã hội ẩm thực thông minh kết hợp quản lý tủ lạnh, danh sách đi chợ và cá nhân hóa chế độ dinh dưỡng.**
-
----
-
-##  1. Giới thiệu tổng quan
-
-**Food Social App** là nền tảng ứng dụng di động dành cho cộng đồng yêu nấu ăn. Không chỉ dừng lại ở việc chia sẻ và tìm kiếm công thức, ứng dụng giải quyết triệt để các bài toán thực tế hàng ngày trong căn bếp:
-* **"Hôm nay ăn gì với những gì còn trong tủ lạnh?"** $\rightarrow$ Hệ thống gợi ý công thức dựa trên nguyên liệu sẵn có.
-* **"Đi chợ mua bao nhiêu cho đủ khi nấu nhiều món?"** $\rightarrow$ Giỏ hàng tự động cộng dồn khối lượng theo đơn vị đo chuẩn và truy vết nguồn gốc công thức.
-* **"Làm sao tránh các món chứa chất dị ứng của bản thân?"** $\rightarrow$ Bộ lọc đa tầng thông minh tự động loại trừ nguyên liệu gây dị ứng và cho phép lưu lại bộ lọc yêu thích chỉ với một chạm.
-* **"Món ăn nấu thực tế trông như thế nào?"** $\rightarrow$ Tính năng **Cooksnap** cho phép cộng đồng đăng tải hình ảnh thành quả thực tế kèm đánh giá khách quan.
+> **Mạng xã hội ẩm thực thông minh tích hợp Tủ lạnh thông minh (Smart Fridge), Danh sách đi chợ tự động cộng dồn, Trợ lý nấu ăn CookMate AI và Bảng điều khiển Quản trị (Admin Console).**
 
 ---
 
-##  2. Các tính năng cốt lõi
+## 📱 Tải ứng dụng & Hệ thống triển khai (Live Demo)
 
-###  Quản lý Tài khoản & Cá nhân hóa
-* **Đăng nhập an toàn:** Tích hợp Google Sign-In (Firebase Authentication) nhanh chóng, bảo mật cao.
-* **Định danh độc nhất:** Mỗi người dùng thiết lập một `nickname` duy nhất để định danh và phục vụ tìm kiếm.
-* **Hồ sơ dị ứng:** Thiết lập danh sách các nguyên liệu gây dị ứng của bản thân để hệ thống tự động cảnh báo và loại trừ khi khám phá món ăn.
+| Thành phần | Liên kết triển khai | Ghi chú |
+| :--- | :--- | :--- |
+| **Android App (APK)** | [Tải bản phát hành mới nhất (GitHub Releases)](https://github.com/QynhAnhh/Food-Social-App/releases/latest) | Android 7.0+ (API 24+) |
+| **Admin Console (Web)** | https://food-social-admin.onrender.com | React + Vite (Render Static Site) |
+| **Backend REST API** | https://food-social-app-0el2.onrender.com/health | Node.js + Express + Prisma (Render) |
+| **CookMate AI Service** | https://cookmate-ai-demo.onrender.com/health | Python FastAPI TF-IDF Engine (Render) |
 
-###  Quản lý Công thức & Danh mục
-* **Sáng tạo công thức:** Đăng tải bài viết kèm hình ảnh minh họa, khẩu phần, thời gian nấu và hướng dẫn chi tiết từng bước.
-* **Từ điển nguyên liệu chuẩn:** Định lượng nguyên liệu theo đơn vị chuẩn (`gram`, `ml`, `quả`), phục vụ tính toán tự động.
-* **Phân loại đa dạng:** Phân nhóm theo danh mục bữa ăn (Bữa chính, Tráng miệng, Bánh) và gắn thẻ chế độ ăn kiêng (Eat Clean, Keto, Ăn chay, Low-Carb...).
-* **Bộ sưu tập yêu thích:** Lưu lại những công thức tâm đắc vào danh sách cá nhân để xem lại nhanh chóng.
-
-###  Tủ lạnh thông minh (Smart Fridge)
-* Người dùng cập nhật các nguyên liệu hiện có trong bếp.
-* Thuật toán đối chiếu thông minh tự động phân tích và xếp hạng các công thức nấu ăn có **tỷ lệ khớp nguyên liệu cao nhất** lên đầu danh sách.
-
-###  Danh sách đi chợ & Truy vết nguồn (Smart Shopping List)
-* Cho phép thêm nguyên liệu từ nhiều món ăn khác nhau vào chung một giỏ hàng.
-* **Tự động cộng dồn:** Các nguyên liệu trùng lặp tự động được cộng tổng khối lượng theo đơn vị chuẩn (ví dụ: Thịt bò $300g$ + $200g = 500g$).
-* **Truy vết công thức:** Nhấn vào từng mục để xem chi tiết nguyên liệu đó được đóng góp từ những món ăn nào với số lượng bao nhiêu.
-
-###  Tìm kiếm toàn cục & Bộ lọc cá nhân (Saved Filters)
-* **Global Search:** Thanh tìm kiếm đa năng hỗ trợ tìm kiếm song song cả công thức nấu ăn và hồ sơ đầu bếp theo nickname.
-* **Lưu bộ lọc 1 chạm:** Lưu lại các tổ hợp bộ lọc phức tạp (Danh mục + Chế độ ăn + Thời gian tối đa + Loại trừ dị ứng) để áp dụng ngay lập tức cho những lần mở app sau mà không cần chọn lại từ đầu.
-
-###  Tương tác cộng đồng & Mạng xã hội
-* **Follow & News Feed:** Theo dõi các đầu bếp yêu thích và cập nhật công thức mới nhất qua Bảng tin thời gian thực.
-* **Đánh giá đa phương tiện:** Chấm điểm sao (1–5 sao), viết bình luận đánh giá chi tiết.
-* **Cooksnap:** Tải lên hình ảnh món ăn tự nấu thực tế để xác thực chất lượng và tương tác cùng tác giả công thức.
-
-###  Hệ thống thông báo & Cấu hình đám mây
-* **Push Notifications thời gian thực:** Nhận thông báo tức thì qua Firebase Cloud Messaging (FCM) khi có người theo dõi, đánh giá hoặc đăng Cooksnap vào công thức của mình.
-* **App Links (Deep Linking):** Chia sẻ liên kết mở thẳng trang chi tiết công thức trên ứng dụng di động.
+### Quét mã QR để tải ứng dụng Android
+<p align="left">
+  <img src="android/CookMate-QR.png" alt="Quét mã QR tải CookMate APK" width="220" />
+</p>
 
 ---
 
-##  3. Kiến trúc hệ thống & Ngăn xếp công nghệ
+## 1. Giới thiệu tổng quan
 
-Hệ thống được thiết kế theo mô hình **Hybrid Client-Server** kết hợp **Modular Monolith**:
+**CookMate (Food Social App)** là nền tảng ẩm thực đa thành phần dành cho cộng đồng yêu nấu ăn, giải quyết trực tiếp các bài toán thực tế hằng ngày trong căn bếp:
+
+- **"Hôm nay nấu gì từ những nguyên liệu đang có?"** → **Tủ lạnh thông minh (Smart Fridge)** cho phép chọn chính xác các nguyên liệu muốn dùng và xếp hạng công thức có tỷ lệ khớp cao nhất.
+- **"Đi chợ mua bao nhiêu khi nấu nhiều món?"** → **Danh sách đi chợ (Smart Shopping List)** tự động cộng dồn khối lượng theo đơn vị chuẩn và truy vết nguyên liệu thuộc món ăn nào.
+- **"Làm sao tránh món chứa nguyên liệu gây dị ứng?"** → **Hồ sơ dị ứng & Bộ lọc cá nhân (Saved Filters)** tự động loại trừ món chứa chất gây dị ứng và lưu tổ hợp lọc 1 chạm.
+- **"Cần hỏi nhanh mẹo nấu ăn hay gợi ý thực đơn?"** → **CookMate AI** hỗ trợ trò chuyện tiếng Việt, đối chiếu nguyên liệu và trả lời kèm nguồn tham khảo.
+- **"Đảm bảo nội dung cộng đồng sạch và chuẩn hóa?"** → **Kiểm duyệt ảnh tự động (NSFWJS)**, hệ thống **Báo cáo vi phạm** và **Admin Console** cho quản trị viên.
+
+---
+
+## 2. Các tính năng chính
+
+### 📱 Ứng dụng Android (Kotlin + Jetpack Compose)
+- **Xác thực & Hồ sơ cá nhân:** Đăng nhập Google (Credential Manager + Firebase Auth), tự động khôi phục phiên đăng nhập khi mở lại app (`AuthSessionStore`), thiết lập `nickname` độc nhất, cập nhật ảnh đại diện và danh sách dị ứng.
+- **Khám phá & Tìm kiếm công thức:** Bảng tin cộng đồng / đang theo dõi, lọc đa tầng (danh mục, chế độ ăn kiêng, thời gian nấu, điểm đánh giá, loại trừ dị ứng), lưu bộ lọc cá nhân và tìm kiếm đồng thời công thức & đầu bếp.
+- **Tạo & Quản lý công thức:** Tạo/chỉnh sửa công thức nhiều bước kèm hẹn giờ nấu (`timerSeconds`), tải ảnh lên Cloudinary, hỗ trợ trạng thái `PUBLISHED` (Công khai), `DRAFT` (Bản nháp) và `HIDDEN` (Bị ẩn bởi Admin).
+- **Tủ lạnh thông minh (Smart Fridge):** Quản lý tồn kho và hạn sử dụng, chọn nhanh các nguyên liệu muốn nấu để nhận gợi ý món ăn phù hợp, đồng thời cho phép người dùng tự thêm nguyên liệu mới và sử dụng ngay.
+- **Danh sách đi chợ thông minh:** Thêm nguyên liệu từ công thức hoặc tủ lạnh, tự động gộp khối lượng cùng đơn vị chuẩn và xem nguồn món ăn.
+- **Tương tác mạng xã hội:** Theo dõi (Follow) đầu bếp, xem danh sách Người theo dõi / Đang theo dõi theo thời gian thực, yêu thích món ăn (đồng bộ Firebase Realtime DB), chấm sao (1–5 sao), bình luận kèm tối đa 3 ảnh thành quả và báo cáo vi phạm.
+- **Trợ lý nấu ăn CookMate AI:** Chat tiếng Việt trực tiếp trong app, xác thực qua Firebase ID Token, lưu lịch sử trò chuyện trên thiết bị.
+- **Thông báo & Giám sát:** Push Notification (FCM), Remote Config, Firebase Analytics, Crashlytics và Performance Monitoring.
+
+### 🖥️ Trang quản trị Admin Console (React + Vite)
+- Đăng nhập bảo mật bằng Google (chỉ tài khoản thuộc `ADMIN_EMAILS` / vai trò `ADMIN` mới truy cập được).
+- **Từ điển & Danh mục:** Quản lý (thêm, sửa, ẩn/hiện, xóa) Danh mục món ăn, Chế độ ăn kiêng và Từ điển nguyên liệu chuẩn hóa.
+- **Duyệt nguyên liệu:** Xem và duyệt/chuẩn hóa các nguyên liệu mới do người dùng đóng góp.
+- **Báo cáo vi phạm:** Xử lý báo cáo công thức và bình luận (ẩn công thức, xóa bình luận kèm tự động cập nhật lại điểm đánh giá, hoặc bác bỏ báo cáo).
+
+### 🤖 Dịch vụ CookMate AI (Python + FastAPI)
+- Engine truy xuất thông tin dùng **Character & Word TF-IDF + Cosine Similarity** chạy độc lập, trả lời câu hỏi nấu ăn tiếng Việt có trích dẫn nguồn.
+- Hỗ trợ xác thực Firebase ID Token ở chế độ demo/production và quản lý phiên hội thoại (`session_id`).
+
+---
+
+## 3. Kiến trúc hệ thống & Công nghệ sử dụng
 
 ```mermaid
 flowchart TD
-    subgraph Client [Client-Side: Android Native]
-        UI[Jetpack Compose UI]
-        VM[ViewModel + StateFlow]
-        Domain[Domain: UseCases]
-        Data[Data: Retrofit2 + DataStore]
-        UI --> VM --> Domain --> Data
+    subgraph Clients [Clients]
+        Android[Android App<br/>Kotlin · Jetpack Compose · OkHttp]
+        Admin[Admin Console<br/>React 18 · Vite · Tailwind CSS]
     end
 
-    subgraph Backend [Server-Side: Modular Monolith]
-        Router[Express.js Routes]
-        Zod[Zod Validation]
-        Service[Service Layer: Business Logic]
-        Prisma[Prisma ORM]
-        Router --> Zod --> Service --> Prisma
+    subgraph Services [Backend Services - Render]
+        API[Backend REST API<br/>Node.js · Express · TypeScript · Prisma]
+        AI[CookMate AI<br/>Python 3.12 · FastAPI · TF-IDF]
     end
 
-    subgraph Storage [Database & Cloud]
-        DB[(PostgreSQL Database)]
-        FBAuth[Firebase Auth]
-        FBCS[Firebase Cloud Storage]
-        FCM[Firebase Cloud Messaging]
+    subgraph Infra [Database & Cloud]
+        PG[(PostgreSQL)]
+        CLD[Cloudinary<br/>Media Storage]
+        FB[Firebase<br/>Auth · Realtime DB · FCM · Remote Config · Crashlytics]
     end
 
-    Data -->|REST API + Bearer Token| Router
-    Prisma --> DB
-    Data -.->|Google Sign-In| FBAuth
-    Data -.->|Upload Images| FBCS
-    Service -.->|Verify Token / Send Push| FBAuth
-    Service -.->|Push Notifications| FCM
+    Android -->|REST API + Firebase ID Token| API
+    Admin -->|REST API + Firebase ID Token| API
+    Android -->|POST /api/v1/chat + ID Token| AI
+    API --> PG
+    API --> CLD
+    API --> FB
+    Android -.-> FB
+    Admin -.-> FB
 ```
 
-### Chi tiết Tech Stack:
+### Chi tiết Tech Stack
 
-| Thành phần | Công nghệ sử dụng | Mục đích chính |
-| :--- | :--- | :--- |
-| **Android Client** | Kotlin, Jetpack Compose | Giao diện người dùng hiện đại, hiệu năng cao, phản hồi mượt mà |
-| **Kiến trúc Client** | Clean Architecture, MVVM, UDF | Tách bạch rõ ràng giữa Presentation, Domain và Data |
-| **DI & Bất đồng bộ** | Dagger Hilt, Coroutines, Flow | Quản lý phụ thuộc và xử lý luồng dữ liệu thời gian thực |
-| **Mạng & Hình ảnh** | Retrofit2, OkHttp, Coil | Giao tiếp REST API và tối ưu cache hình ảnh cho Compose |
-| **Backend Runtime** | Node.js, Express.js (TypeScript) | Xử lý logic nghiệp vụ tập trung, hiệu năng I/O cao |
-| **Cơ sở dữ liệu** | PostgreSQL (19 bảng) | Lưu trữ dữ liệu quan hệ phức tạp, bảo đảm tính toàn vẹn ACID |
-| **ORM & Validation** | Prisma ORM, Zod | Type-safe database queries và kiểm duyệt dữ liệu đầu vào |
-| **Dịch vụ Đám mây** | Firebase (Auth, Storage, FCM) | Xác thực Google, lưu file đa phương tiện và thông báo đẩy |
+| Thành phần | Công nghệ thực tế trong dự án |
+| :--- | :--- |
+| **Android Client** | Kotlin 2.2, Jetpack Compose (BOM 2026.02), Material 3, Navigation Compose, OkHttp, AndroidX Credentials (Google Sign-In), Firebase SDKs (Auth, Realtime DB, Remote Config, FCM, Analytics, Crashlytics, Perf) |
+| **Admin Web** | React 18, TypeScript, Vite 5, Tailwind CSS 3, Lucide Icons, Firebase Web SDK |
+| **Backend API** | Node.js, Express 4, TypeScript, Prisma ORM 6, Zod, Multer, Sharp, NSFWJS + TensorFlow.js, Cloudinary SDK, Firebase Admin SDK, Jest + Supertest |
+| **AI Service** | Python 3.12, FastAPI, Uvicorn, scikit-learn / joblib / NumPy / SciPy (TF-IDF Retrieval), Firebase Auth verification |
+| **Cơ sở dữ liệu** | PostgreSQL (Prisma Migrations + Seed) |
+| **Triển khai** | Render (`render.yaml` cho Backend/Admin/PostgreSQL, `ai/render-demo.yaml` cho AI), GitHub Releases cho Android APK |
 
 ---
 
-##  4. Cấu trúc thư mục dự án
+## 4. Cấu trúc thư mục dự án
 
 ```text
 Food-Social-App/
-├── android/                                    # Ứng dụng Android Native (Kotlin + Compose)
-│   └── app/src/main/
-│       ├── java/com/foodsocial/app/
-│       │   ├── core/                           # Hạ tầng dùng chung (network, di, theme, utils)
-│       │   ├── data/                           # Data Sources, DTOs, Repository Implementation
-│       │   ├── domain/                         # Domain Models & Business UseCases
-│       │   └── features/                       # Màn hình & ViewModel chia theo tính năng
-│       └── res/                                # Drawable, Vector icons, Strings đa ngôn ngữ
+├── android/                                 # Ứng dụng Android Native (Kotlin + Jetpack Compose)
+│   ├── CookMate-QR.png                      # Mã QR tải nhanh APK mới nhất
+│   ├── app/
+│   │   ├── build.gradle.kts                 # Cấu hình API_BASE_URL, AI_BASE_URL, release signing
+│   │   └── src/main/java/com/foodsocial/app/
+│   │       ├── core/                        # designsystem, firebase, media, network
+│   │       ├── data/local/                  # Dữ liệu mẫu & catalog fallback
+│   │       ├── domain/model/                # Ingredient, Recipe, ShoppingItem & logic matching
+│   │       ├── features/                    # ai_assistant, auth, feed, notification, profile,
+│   │       │                                # recipe_creation, recipe_detail, search_filter,
+│   │       │                                # settings, shopping_list, smart_fridge, utilities
+│   │       ├── navigation/                  # AppDestination, AppNavHost
+│   │       └── ui/theme/                    # Color, Shape, Theme, AiTheme
+│   └── docs/                                # Tài liệu tích hợp AI & audit frontend
 │
-├── backend/                                    # Máy chủ API (Node.js + Express + Prisma)
-│   ├── prisma/                                 # schema.prisma (19 bảng) & seed.ts
-│   ├── tests/                                  # Unit & Integration Tests
+├── backend/                                 # Máy chủ REST API (Node.js + Express + Prisma)
+│   ├── prisma/                              # schema.prisma, migrations/, seed.ts
+│   ├── tests/                               # Bộ kiểm thử Jest + Supertest
 │   └── src/
-│       ├── config/                             # Cấu hình môi trường, DB, Firebase Admin
-│       ├── common/                             # Middlewares, Custom Errors, Tiện ích chung
-│       ├── types/                              # Kiểu dữ liệu TypeScript toàn cục
-│       └── modules/                            # Modular Monolith theo từng phân hệ chức năng
-│           ├── auth/                           # Xác thực tài khoản Google
-│           ├── users/                          # Hồ sơ cá nhân & dị ứng
-│           ├── recipes/                        # Quản lý công thức, bước nấu, tags
-│           ├── fridge/                         # Tủ lạnh thông minh & Thuật toán gợi ý
-│           ├── shopping-list/                  # Giỏ hàng đi chợ & Cộng dồn khối lượng
-│           ├── search/                         # Tìm kiếm toàn cục & Lưu bộ lọc
-│           ├── social/                         # Follow, News Feed, Review, Cooksnap
-│           └── notifications/                  # FCM Token & Lịch sử thông báo
+│       ├── app.ts & index.ts                # Khởi tạo Express app & gắn các route /api/v1/*
+│       ├── config/                          # cloudinary.ts, firebase.ts, prisma.ts
+│       ├── common/                          # errors/, middlewares/, services/ (moderation, realtime, storage)
+│       └── modules/                         # auth, users, master-data, recipes, fridge,
+│                                            # shopping-list, search, social, notifications,
+│                                            # reports, remote-config, upload
 │
-├── .github/                                    # GitHub Templates (Pull Request Template)
-├── CONTRIBUTING.md                             # Quy chuẩn phát triển Git, Branching & Commits
-└── README.md                                   # Tài liệu giới thiệu tổng quan dự án
+├── admin/                                   # Trang quản trị Admin Console (React + Vite)
+│   └── src/
+│       ├── App.tsx                          # Giao diện Dashboard, Từ điển, Duyệt nguyên liệu, Báo cáo
+│       └── services/                        # api.ts, firebase.ts
+│
+├── ai/                                      # Dịch vụ trợ lý nấu ăn CookMate AI (Python + FastAPI)
+│   ├── app/                                 # main.py, demo.py, demo_auth.py, chatbot_engine.py, artifacts.py, schemas.py
+│   ├── tests/                               # Unit & smoke tests
+│   └── render-demo.yaml                     # Cấu hình deploy Render
+│
+├── docs/                                    # Tài liệu đặc tả API, luồng nghiệp vụ, bảo mật, mock-data
+├── render.yaml                              # Render Blueprint (Backend + Admin + PostgreSQL)
+├── CONTRIBUTING.md                          # Quy chuẩn Git, Branching & Commit
+└── README.md
 ```
 
 ---
 
-##  5. Lộ trình phát triển 4 giai đoạn (Roadmap)
+## 5. Hướng dẫn cài đặt & Khởi chạy cục bộ
 
-| Chặng | Tên giai đoạn | Các bảng CSDL trọng tâm | Mục tiêu hoàn thành (Deliverables) |
-| :---: | :--- | :--- | :--- |
-| **1** | **Nền tảng & Xác thực** | `users`, `categories`, `dietary_regimes`, `ingredients` | Đăng nhập Google, thiết lập nickname độc nhất, nạp sẵn bộ từ điển nguyên liệu & danh mục chuẩn. |
-| **2** | **Công thức & Yêu thích** | `recipes`, `recipe_steps`, `recipe_ingredients`, `recipe_dietary_tags`, `favorite_recipes` | Đăng tải món ăn, xem chi tiết các bước, tìm kiếm cơ bản và bấm lưu món yêu thích. |
-| **3** | **Tiện ích Thông minh** | `user_allergies`, `saved_filters`, `user_fridge_items`, `shopping_list_items`, `shopping_list_recipe_sources` | Lọc tự động trừ dị ứng, Lưu bộ lọc 1 chạm, Thuật toán gợi ý món từ tủ lạnh, Tự động cộng dồn giỏ đi chợ. |
-| **4** | **Cộng đồng & Hệ sinh thái** | `follows`, `reviews`, `cooksnaps`, `user_devices`, `notifications` | Follow đầu bếp, Bảng tin News Feed, Chấm sao & bình luận, Đăng ảnh Cooksnap, Push Notification FCM, App Links. |
+### Yêu cầu môi trường
+- **Node.js**: 20.x trở lên
+- **PostgreSQL**: 14.x trở lên (hoặc Docker Compose có sẵn trong `backend/docker-compose.yml`)
+- **Python**: 3.12 (cho dịch vụ `ai/`)
+- **Android Studio**: JDK 21, Android SDK 37 (`minSdk 24`)
+
+### 5.1. Khởi chạy Backend API (`backend/`)
+```bash
+cd backend
+npm install
+cp .env.example .env
+# Điền DATABASE_URL, Firebase Admin, Cloudinary và ADMIN_EMAILS vào .env
+npx prisma migrate deploy
+npx prisma db seed
+npm run dev
+```
+Chạy kiểm thử Backend:
+```bash
+npm test
+```
+
+### 5.2. Khởi chạy Admin Console (`admin/`)
+```bash
+cd admin
+npm install
+cp .env.example .env
+# Điền VITE_API_BASE_URL và cấu hình Firebase Web SDK vào .env
+npm run dev
+```
+
+### 5.3. Khởi chạy CookMate AI (`ai/`)
+Xem hướng dẫn chi tiết nạp artifact và khởi chạy FastAPI tại [ai/README.md](ai/README.md):
+```powershell
+cd ai
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+### 5.4. Build & Chạy Android App (`android/`)
+1. Mở thư mục `android/` bằng **Android Studio** (hoặc dùng Gradle CLI với JDK 21).
+2. Đảm bảo có file `android/app/google-services.json`.
+3. Để trỏ về Backend/AI local khi debug, có thể ghi đè trong `android/local.properties`:
+   ```properties
+   COOKMATE_API_BASE_URL=http://10.0.2.2:3000/api/v1
+   COOKMATE_AI_BASE_URL=http://10.0.2.2:8000
+   ```
+4. Bấm **Run** trên Emulator/thiết bị thật (Android 7.0+ / API 24+), hoặc build bản APK release đã ký:
+   ```powershell
+   cd android
+   .\gradlew.bat assembleRelease
+   ```
 
 ---
 
-##  6. Hướng dẫn cài đặt & Khởi chạy (Getting Started)
+## 6. Tài liệu kỹ thuật & Quy chuẩn cộng tác
 
-### Yêu cầu môi trường (Prerequisites)
-* **Node.js**: Phiên bản 18.x trở lên.
-* **PostgreSQL**: Phiên bản 14.x trở lên.
-* **Android Studio**: Ladybug / Hedgehog trở lên với Android SDK 34+.
-* **JDK**: OpenJDK 17.
-
-### 6.1. Khởi chạy Backend API
-1. Di chuyển vào thư mục backend:
-   ```bash
-   cd backend
-   ```
-2. Cài đặt các gói phụ thuộc:
-   ```bash
-   npm install
-   ```
-3. Tạo file cấu hình môi trường `.env` dựa trên file mẫu:
-   ```bash
-   cp .env.example .env
-   # Điền thông tin kết nối DATABASE_URL và Firebase Admin Credentials
-   ```
-4. Khởi tạo và nạp dữ liệu cơ sở dữ liệu:
-   ```bash
-   npx prisma migrate dev --name init
-   npx prisma db seed
-   ```
-5. Khởi động máy chủ ở chế độ phát triển:
-   ```bash
-   npm run dev
-   ```
-
-### 6.2. Khởi chạy Android Client
-1. Mở thư mục `android/` bằng **Android Studio**.
-2. Thêm file cấu hình `google-services.json` nhận từ Firebase Console vào thư mục `android/app/`.
-3. Đồng bộ dự án với Gradle (**Sync Project with Gradle Files**).
-4. Chọn thiết bị giả lập (Emulator) hoặc điện thoại thật chạy Android 8.0+ (API 26+) và bấm **Run (Shift + F10)**.
+- **[Quy chuẩn xử lý lỗi & Bảng mã lỗi](docs/conventions/error-handling-codes.md)**
+- **[Kiến trúc Xác thực & Phân quyền](docs/security/auth-and-permissions.md)**
+- **[Đặc tả luồng Auth & Profile](docs/business-flows/auth-and-profile-flow.md)**
+- **[Hợp đồng API](docs/api/auth-user-api.md)** & **[Tài liệu CookMate AI](ai/README.md)**
+- **[Quy chuẩn đóng góp mã nguồn (CONTRIBUTING.md)](./CONTRIBUTING.md)**
 
 ---
 
-##  7. Tài liệu kỹ thuật chi tiết (Technical Documentation)
+## 7. Bản quyền (License)
 
-Để phục vụ phát triển song song giữa Frontend (Android) và Backend (Node.js) mà không phát sinh xung đột, đội ngũ kỹ thuật tuân thủ bộ tài liệu đặc tả chi tiết:
-
-*  **[Quy chuẩn xử lý lỗi & Bảng mã lỗi toàn hệ thống](docs/conventions/error-handling-codes.md)**: Danh mục các mã `errorCode`, cấu trúc JSON phản hồi lỗi thống nhất và hướng dẫn bắt lỗi trên Android/Node.js.
-*  **[Kiến trúc Xác thực & Phân quyền](docs/security/auth-and-permissions.md)**: Luồng Google Sign-In, Firebase ID Token, cơ chế refresh token và phân quyền vai trò `USER` / `ADMIN`.
-*  **[Đặc tả luồng nghiệp vụ: Auth & Profile](docs/business-flows/auth-and-profile-flow.md)**: Sơ đồ tuần tự (Sequence Diagram) luồng đăng nhập, bắt buộc tạo nickname và cấu hình dị ứng.
-*  **[Hợp đồng API Giai đoạn 1](docs/api/auth-user-api.md)**: Đặc tả chi tiết Request/Response cho các endpoint Đăng nhập, Nickname, Profile và Danh mục.
-*  **[Dữ liệu mẫu dùng chung (Mock Data)](docs/mock-data/)**: File JSON chuẩn về [Danh mục](docs/mock-data/categories.json), [Chế độ ăn](docs/mock-data/dietary-regimes.json) và [Từ điển nguyên liệu](docs/mock-data/ingredients.json) dùng để seed database và mock trên Android.
-
----
-
-##  8. Quy chuẩn đóng góp mã nguồn (Contributing)
-
-Mọi thành viên tham gia phát triển dự án bắt buộc phải đọc và tuân thủ các quy tắc về đặt tên nhánh, quy chuẩn commit message và quy trình mở Pull Request tại:
-
- **[Xem chi tiết Quy chuẩn Cộng tác tại CONTRIBUTING.md](./CONTRIBUTING.md)**
-
----
-
-##  9. Bản quyền (License)
-
-Dự án được phân phối dưới giấy phép **MIT License**. Chi tiết xem tại file [LICENSE](./LICENSE).
-
+Dự án được phân phối dưới giấy phép **MIT License**. Xem chi tiết tại [LICENSE](./LICENSE).
