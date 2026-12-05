@@ -1,7 +1,7 @@
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary, isCloudinaryConfigured } from '../../config/cloudinary';
 import { moderateImageBuffer } from './content-moderation.service';
-import { BadRequestError } from '../errors/app-error';
+import { BadRequestError, AppError } from '../errors/app-error';
 import { ErrorCodes } from '../errors/error-codes';
 
 export interface UploadImageOptions {
@@ -15,6 +15,46 @@ export const OWNED_UPLOAD_FOLDERS = ['food-social/', 'recipe-comments/', 'avatar
 
 export const isStorageConfigured = (): boolean => {
   return isCloudinaryConfigured();
+};
+
+/**
+ * Chỉ khi MODERATION_FAIL_OPEN=true mới cho phép upload tiếp tục lúc model kiểm duyệt gặp sự cố.
+ * Mặc định là fail-closed: không kiểm duyệt được thì không upload.
+ */
+export const isModerationFailOpen = (): boolean =>
+  String(process.env.MODERATION_FAIL_OPEN || '').trim().toLowerCase() === 'true';
+
+/**
+ * Kiểm duyệt ảnh và ném lỗi phù hợp nếu không được phép upload.
+ */
+export const assertImageIsSafe = async (buffer: Buffer): Promise<void> => {
+  const moderation = await moderateImageBuffer(buffer);
+  if (moderation.isSafe) return;
+
+  if (moderation.failure === 'INVALID_IMAGE') {
+    throw new BadRequestError(
+      moderation.reason || 'Tệp tải lên không phải hình ảnh hợp lệ.',
+      ErrorCodes.INVALID_FILE_TYPE,
+    );
+  }
+
+  if (moderation.failure === 'MODEL_UNAVAILABLE') {
+    if (isModerationFailOpen()) {
+      console.warn('[ContentModeration] MODERATION_FAIL_OPEN=true: cho phép upload khi model lỗi.');
+      return;
+    }
+    throw new AppError(
+      503,
+      ErrorCodes.MODERATION_UNAVAILABLE,
+      moderation.reason || 'Hệ thống kiểm duyệt hình ảnh tạm thời không khả dụng.',
+    );
+  }
+
+  throw new BadRequestError(
+    moderation.reason || 'Hình ảnh vi phạm chính sách nội dung (chứa hình ảnh không phù hợp).',
+    ErrorCodes.CONTENT_VIOLATION,
+    moderation.scores ? [moderation.scores] : [],
+  );
 };
 
 /**
@@ -84,14 +124,7 @@ export const uploadImage = async (
 
   // Tự động kiểm duyệt an toàn nội dung ảnh bằng AI (nsfwjs)
   if (!options.skipModeration) {
-    const moderation = await moderateImageBuffer(buffer);
-    if (!moderation.isSafe) {
-      throw new BadRequestError(
-        moderation.reason || 'Hình ảnh vi phạm chính sách nội dung (chứa hình ảnh không phù hợp).',
-        ErrorCodes.CONTENT_VIOLATION,
-        moderation.scores ? [moderation.scores] : []
-      );
-    }
+    await assertImageIsSafe(buffer);
   }
 
   return new Promise((resolve, reject) => {

@@ -2,9 +2,17 @@ import * as tf from '@tensorflow/tfjs';
 import * as nsfw from 'nsfwjs';
 import sharp from 'sharp';
 
+/**
+ * Lý do kiểm duyệt không thể đưa ra kết luận:
+ * - INVALID_IMAGE: tệp không giải mã được thành ảnh (hỏng / giả mạo định dạng)
+ * - MODEL_UNAVAILABLE: model AI không tải được hoặc lỗi khi suy luận
+ */
+export type ModerationFailure = 'INVALID_IMAGE' | 'MODEL_UNAVAILABLE';
+
 export interface ImageModerationResult {
   isSafe: boolean;
   reason?: string;
+  failure?: ModerationFailure;
   scores?: {
     porn: number;
     sexy: number;
@@ -26,10 +34,17 @@ async function getModel(): Promise<nsfw.NSFWJS> {
   }
 
   if (!modelLoadingPromise) {
-    modelLoadingPromise = nsfw.load().then((loaded) => {
-      nsfwModel = loaded;
-      return loaded;
-    });
+    modelLoadingPromise = nsfw
+      .load()
+      .then((loaded) => {
+        nsfwModel = loaded;
+        return loaded;
+      })
+      .catch((error) => {
+        // Cho phép thử tải lại model ở request sau thay vì giữ mãi Promise bị reject
+        modelLoadingPromise = null;
+        throw error;
+      });
   }
 
   return modelLoadingPromise;
@@ -39,15 +54,28 @@ async function getModel(): Promise<nsfw.NSFWJS> {
  * Kiểm duyệt tự động buffer hình ảnh xem có chứa nội dung phản cảm / 18+ hay không
  */
 export async function moderateImageBuffer(buffer: Buffer): Promise<ImageModerationResult> {
+  // Bước 1: giải mã & chuẩn hóa ảnh (resize 224x224, 3 kênh RGB, loại bỏ alpha channel).
+  // Ảnh không giải mã được bị TỪ CHỐI (fail-closed) thay vì cho qua.
+  let data: Buffer;
+  let info: { width: number; height: number };
   try {
-    const model = await getModel();
-
-    // Chuẩn hóa ảnh: resize 224x224, 3 kênh RGB (loại bỏ alpha channel nếu có)
-    const { data, info } = await sharp(buffer)
+    ({ data, info } = await sharp(buffer)
       .resize(224, 224, { fit: 'cover' })
       .removeAlpha()
       .raw()
-      .toBuffer({ resolveWithObject: true });
+      .toBuffer({ resolveWithObject: true }));
+  } catch (error) {
+    console.warn('[ContentModeration] Không giải mã được ảnh:', error);
+    return {
+      isSafe: false,
+      failure: 'INVALID_IMAGE',
+      reason: 'Tệp tải lên không phải hình ảnh hợp lệ hoặc đã bị hỏng.',
+    };
+  }
+
+  // Bước 2: phân loại bằng model nsfwjs
+  try {
+    const model = await getModel();
 
     const numChannels = 3;
     const numPixels = info.width * info.height;
@@ -94,10 +122,13 @@ export async function moderateImageBuffer(buffer: Buffer): Promise<ImageModerati
       scores,
     };
   } catch (error) {
-    console.error('[ContentModeration] Lỗi khi phân tích hình ảnh:', error);
-    // Nếu có lỗi giải mã ảnh (ví dụ file hỏng), trả về lỗi an toàn
+    console.error('[ContentModeration] Model kiểm duyệt gặp lỗi:', error);
+    // Không kết luận được => KHÔNG mặc định an toàn (fail-closed).
+    // Tầng lưu trữ quyết định chặn hay cho qua dựa trên cấu hình MODERATION_FAIL_OPEN.
     return {
-      isSafe: true, // fallback hoặc ném lỗi nếu cần
+      isSafe: false,
+      failure: 'MODEL_UNAVAILABLE',
+      reason: 'Hệ thống kiểm duyệt hình ảnh tạm thời không khả dụng, vui lòng thử lại sau.',
     };
   }
 }

@@ -4,7 +4,7 @@ import { uploadImage, isStorageConfigured } from '../../common/services/storage.
 import { authenticate } from '../../common/middlewares/auth.middleware';
 import { asyncHandler } from '../../common/middlewares/async-handler';
 import { strictWriteLimiter } from '../../common/middlewares/rate-limit';
-import { BadRequestError, ErrorCodes } from '../../common/errors';
+import { AppError, BadRequestError, ErrorCodes } from '../../common/errors';
 
 export const uploadRouter = Router();
 
@@ -59,7 +59,8 @@ uploadRouter.post(
       });
     } catch (err: any) {
       // Nếu lỗi kiểm duyệt nội dung phản cảm
-      if (err instanceof BadRequestError) {
+      // (ảnh vi phạm, ảnh hỏng, model kiểm duyệt không khả dụng) => giữ nguyên mã lỗi nghiệp vụ
+      if (err instanceof AppError) {
         throw err;
       }
 
